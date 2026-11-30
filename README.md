@@ -1,6 +1,3 @@
-## This app currently fulfills all of my personal requirements and is running smoothly with no known major bugs. As a result, active development is on hold, and the project is now entering maintenance mode. If you run into any issues or have feature suggestions, feel free to submit an Issue, and I’ll take a look when time permits. Thanks for your support!
-
-
 # Librething
 
 Turn an old Android (**Android 7.0 or newer**) phone or tablet into a **Spotify Connect receiver** — the kind that shows up
@@ -10,6 +7,28 @@ Librething runs the real Spotify Connect protocol on the device itself. Once it'
 just open Spotify on your phone or laptop, tap the Connect icon, pick the device, and your music
 starts playing through whatever speaker or headphones are plugged into it — even after you close
 Spotify on your other device. It keeps running in the background like a dedicated speaker would.
+
+## What's new in 1.5
+
+- **A clock for the black screen** — put it together yourself on a grid: drag parts where you
+  want them, pull the corner dot to stretch the characters, and keep separate layouts for portrait
+  and landscape. Parts include hours, minutes, seconds, dates, weekday, battery, the current song,
+  your next alarm and your own text, in any Google Fonts typeface.
+- **Android screensaver** — pick LibreThing in Android's screensaver settings and the app
+  itself becomes your screensaver, or just its clock.
+- **Search and playlists** — find songs, albums, artists and playlists with cover art, play them or
+  add songs to the queue, and create or remove your own playlists. Catalog search is experimental
+  and has to be switched on in Settings.
+- **Control other devices** (optional) — while another Spotify Connect device is playing, the main
+  screen shows its track and cover, and the buttons, seek bar and volume slider control it.
+- **Long-press menu and combined panel** — hold a main screen button for search, queue, playlists,
+  devices and settings, or merge them into one tabbed panel. Each button can be shown, moved into
+  the panel or hidden.
+- **Red light filter by room light** — besides a schedule, the filter can come on when the light
+  sensor reads dark, below a level you choose.
+- **Symmetric display** (fullscreen) — use the camera cutout area, or mirror it with an equal blank
+  strip on the other side.
+- **Tidier settings** in categories that open on tap, and cover art in the play queue.
 
 ## What it can do
 
@@ -23,12 +42,16 @@ Spotify on your other device. It keeps running in the background like a dedicate
   expanded to the whole screen, and works the same way while fake-sleeping.
 - **Fake sleep** — dims the screen to pure black while still playing, to protect OLED screens
   from burn-in and stop the display from being a distraction. Fades to black automatically after
-  a period of inactivity, or trigger it yourself with one tap.
+  a period of inactivity, or trigger it yourself with one tap. It can show a dim clock that you
+  arrange yourself.
 - **OLED protection** (optional) — for when the dashboard just sits there for hours: nudge
   everything on screen by a few pixels once a minute, or dim the screen by blacking out
   alternating pixels in a checkerboard, so nothing stays lit in the exact same spot the whole time.
 - **Display filters** (optional) — schedule a grayscale or red-light-only mode for certain hours
-  (overnight, say), easier on the eyes and on your night vision in the dark.
+  (overnight, say), or let the red one follow the room's light; easier on the eyes and on your
+  night vision in the dark.
+- **Search, queue and playlists** — browse and start music from the device itself, see what's up
+  next, and move playback between your Spotify Connect devices.
 - **Auto-restart** — if the background player crashes for any reason, it restarts itself
   automatically instead of just going silent.
 - **Dynamic color supported** and a few background styles (plain, pure black, or a blurred version of
@@ -36,6 +59,8 @@ Spotify on your other device. It keeps running in the background like a dedicate
 - **Cross-network connectivity** — sign in directly (interactive browser login, a device code you
   enter on another device, or a cached token) and it'll show up in your Spotify Connect list from
   anywhere, not just when you're on the same Wi-Fi network as it.
+- **Your own clock font** — the clock editor downloads the typeface you pick from Google Fonts
+  (so Google sees that request) and keeps it on the device.
 - **Checks for updates** (optional, on by default) — looks for a newer release on GitHub once or
   twice a day and lets you know, with a one-tap link to go grab it.
 - **A log screen** if something isn't working, so you can see what's going on instead of guessing.
@@ -125,9 +150,18 @@ That's it — pick a song and it'll start playing through your device's speaker.
   option is on.
 - **Fake sleep** — tap the moon icon (or it happens automatically) to blank the screen while
   keeping the music going; tap the screen again to wake it back up.
-- **Settings** are grouped by what they affect — Dashboard look, screen behavior in landscape,
-  playback quality, how it connects to Spotify, and general app behavior like autostart and the
-  crash-recovery toggle mentioned above.
+- **Long press** the middle button (or an icon under it) for search, the queue and playlists,
+  devices and settings.
+- **Clock** — in Settings → Clock, switch it on for the black screen and tap **Customize clock**
+  to arrange it.
+- **Screensaver** — pick LibreThing in Android's screensaver settings (Settings → Gestures and
+  screen has a shortcut there, the choice of what it shows, and a switch to withdraw it).
+  It follows the app's settings, auto sleep included (on Android 12 and older it shows only the
+  main screen, without search or playlist editing). If a system clock
+  takes over in a dark room, turn off **Low light mode** in Android's screensaver settings.
+- **Settings** are grouped into categories that open on tap: appearance and main screen, buttons
+  and panel, playback, gestures and screen, clock, connection and account, and the app itself
+  (autostart, crash recovery and so on).
 - If something's not working, open the **log** (the terminal icon) to see what the app is
   actually doing — it's the fastest way to tell whether it's a Wi-Fi problem, a login problem, or
   something else. (And it also looks cool)
