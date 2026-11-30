@@ -466,6 +466,8 @@ class SpotifyConnectService : LifecycleService() {
     }
 
     private fun createNotificationChannel() {
+        // Channels arrived with Android 8; before it a notification is simply posted.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val channel = NotificationChannel(
             CHANNEL_ID,
             getString(R.string.notification_channel_name),
