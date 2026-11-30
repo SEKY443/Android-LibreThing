@@ -132,6 +132,12 @@ class GoLibrespotConfigWriterTest {
     }
 
     @Test
+    fun `search is only enabled in the daemon when the user opts in`() {
+        assertFalse(render(GoLibrespotConfig()).contains("search:"))
+        assertTrue(render(GoLibrespotConfig(searchEnabled = true)).contains("search:\n  enabled: true"))
+    }
+
+    @Test
     fun `daemon metadata is enabled so the queue can show track names`() {
         assertTrue(render(GoLibrespotConfig()).contains("metadata:\n  enabled: true"))
     }

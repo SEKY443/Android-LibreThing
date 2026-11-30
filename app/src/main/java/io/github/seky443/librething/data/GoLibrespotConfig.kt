@@ -69,6 +69,11 @@ data class GoLibrespotConfig(
     /** Accesspoint ports to try first, in order (`accesspoint_ports`); empty keeps the daemon's
      * default order. Kept as parsed numbers -- see [parsePorts] for what's accepted. */
     val accesspointPorts: List<Int> = emptyList(),
+    /** Turns on the daemon's catalog search (`search.enabled`). Experimental and off by default:
+     * it goes through Spotify's internal "pathfinder" service rather than a public API, whose
+     * queries Spotify changes at will, so it can stop working without warning. With it off the
+     * daemon sends nothing to that service at all. */
+    val searchEnabled: Boolean = false,
 ) {
     companion object {
         val BITRATE_OPTIONS = listOf(96, 160, 320)

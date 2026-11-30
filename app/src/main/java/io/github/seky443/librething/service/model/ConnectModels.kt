@@ -8,6 +8,8 @@ data class QueueEntry(
     val artistNames: List<String>,
     /** "queue", "context" or "autoplay" -- where the entry comes from. */
     val provider: String,
+    /** Album cover (https), arriving with the rest of the metadata. */
+    val imageUrl: String? = null,
 )
 
 /** The play order around the current track: [previous] farthest first, [next] nearest first. */
@@ -31,9 +33,34 @@ data class ConnectDevice(
     val canTransfer: Boolean,
 )
 
+/** What the cluster's active device is playing, as that device reports it. */
+data class ConnectNowPlaying(
+    val trackUri: String,
+    val trackName: String,
+    val artistName: String,
+    val albumName: String,
+    /** As of when the daemon answered. */
+    val positionMs: Long,
+    val durationMs: Long,
+    /** Cover (https), null when the device names none. */
+    val albumCoverUrl: String? = null,
+) {
+    /** As a track of the main screen, with [subtitle] where the artists go. */
+    fun toTrackInfo(subtitle: String) = TrackInfo(
+        uri = trackUri,
+        name = trackName,
+        artistNames = listOf(subtitle),
+        albumName = albumName,
+        albumCoverUrl = albumCoverUrl,
+        positionMs = positionMs,
+        durationMs = durationMs,
+    )
+}
+
 data class ConnectDevices(
     val activeDeviceId: String = "",
     val devices: List<ConnectDevice> = emptyList(),
     /** Whether the cluster's active device is playing (not paused); false when unknown. */
     val isPlaying: Boolean = false,
+    val nowPlaying: ConnectNowPlaying? = null,
 )

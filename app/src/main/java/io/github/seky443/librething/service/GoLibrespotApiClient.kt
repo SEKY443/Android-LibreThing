@@ -1,10 +1,14 @@
 package io.github.seky443.librething.service
 
+import io.github.seky443.librething.service.model.BrowseItem
+import io.github.seky443.librething.service.model.BrowseKind
 import io.github.seky443.librething.service.model.ConnectDevice
 import io.github.seky443.librething.service.model.ConnectDevices
+import io.github.seky443.librething.service.model.ConnectNowPlaying
 import io.github.seky443.librething.service.model.DeviceAuthPrompt
 import io.github.seky443.librething.service.model.PlayQueue
 import io.github.seky443.librething.service.model.QueueEntry
+import io.github.seky443.librething.service.model.SearchOutcome
 import io.github.seky443.librething.service.model.LogEntry
 import io.github.seky443.librething.service.model.LogLevel
 import io.github.seky443.librething.service.model.PlayerStatus
@@ -21,6 +25,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.decodeFromJsonElement
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -32,6 +37,12 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 private val JSON_MEDIA_TYPE = "application/json".toMediaType()
+
+private const val SEARCH_PAGE_SIZE = 20
+
+// The daemon rejects longer queries, and Spotify truncates longer playlist names.
+private const val MAX_QUERY_CHARS = 200
+private const val MAX_PLAYLIST_NAME_CHARS = 100
 
 /** Player events pushed over the daemon's `/events` WebSocket, see API.md. */
 sealed interface PlayerEvent {
@@ -208,7 +219,7 @@ class GoLibrespotApiClient(
                 if (response.code == 204) return PlayQueue()
                 if (!response.isSuccessful) return null
                 val body = response.body?.string() ?: return null
-                runCatching { json.decodeFromString<QueueDto>(body).toModel() }.getOrNull()
+                parseQueue(body)
             }
         } catch (e: IOException) {
             null
@@ -216,6 +227,9 @@ class GoLibrespotApiClient(
             null
         }
     }
+
+    internal fun parseQueue(body: String): PlayQueue? =
+        runCatching { json.decodeFromString<QueueDto>(body).toModel() }.getOrNull()
 
     /** The Connect cluster's devices, or null when there's no session/cluster yet (204/404) or the
      * daemon couldn't be reached. */
@@ -225,7 +239,7 @@ class GoLibrespotApiClient(
             httpClient.newCall(request).execute().use { response ->
                 if (response.code == 204 || !response.isSuccessful) return null
                 val body = response.body?.string() ?: return null
-                runCatching { json.decodeFromString<ConnectDevicesDto>(body).toModel() }.getOrNull()
+                parseConnectDevices(body)
             }
         } catch (e: IOException) {
             null
@@ -233,6 +247,9 @@ class GoLibrespotApiClient(
             null
         }
     }
+
+    internal fun parseConnectDevices(body: String): ConnectDevices? =
+        runCatching { json.decodeFromString<ConnectDevicesDto>(body).toModel() }.getOrNull()
 
     /** Moves the account's playback to [deviceId]. True when Spotify accepted it. */
     fun connectTransfer(deviceId: String, paused: Boolean = false): Boolean = postJson(
@@ -253,6 +270,16 @@ class GoLibrespotApiClient(
         },
     ) == 200
 
+    /** Seeks in what another device is playing. True when Spotify accepted it. */
+    fun connectSeek(deviceId: String, positionMs: Long): Boolean = postJson(
+        "/connect/command",
+        buildJsonObject {
+            put("device_id", deviceId)
+            put("endpoint", "seek_to")
+            put("position", positionMs.coerceAtLeast(0))
+        },
+    ) == 200
+
     /** Sets another device's volume (0..65535 on the wire). True when Spotify accepted it. */
     fun connectSetVolume(deviceId: String, volume: Int): Boolean = postJson(
         "/connect/command",
@@ -262,6 +289,111 @@ class GoLibrespotApiClient(
             put("volume", volume.coerceIn(0, 65535))
         },
     ) == 200
+
+    /**
+     * Searches the catalog for one kind of result. [query] is sent as a properly encoded query
+     * parameter and capped to the 200 characters the daemon accepts.
+     */
+    fun search(kind: BrowseKind, query: String, limit: Int = SEARCH_PAGE_SIZE): SearchOutcome {
+        val q = query.trim().take(MAX_QUERY_CHARS)
+        if (q.isEmpty()) return SearchOutcome.Results(emptyList())
+        val path = when (kind) {
+            BrowseKind.TRACK -> "tracks"
+            BrowseKind.ALBUM -> "albums"
+            BrowseKind.ARTIST -> "artists"
+            BrowseKind.PLAYLIST -> "playlists"
+        }
+        val url = "$baseHttpUrl/search/$path".toHttpUrl().newBuilder()
+            .addQueryParameter("q", q)
+            .addQueryParameter("limit", limit.coerceIn(1, 50).toString())
+            .build()
+        return try {
+            httpClient.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
+                when {
+                    response.code == 404 -> SearchOutcome.Disabled
+                    response.code == 204 -> SearchOutcome.NoSession
+                    response.code == 429 -> SearchOutcome.RateLimited(response.header("Retry-After")?.toIntOrNull())
+                    !response.isSuccessful -> SearchOutcome.Failed
+                    else -> {
+                        val body = response.body?.string() ?: return SearchOutcome.Failed
+                        parseItems(kind, body)?.let { SearchOutcome.Results(it) } ?: SearchOutcome.Failed
+                    }
+                }
+            }
+        } catch (e: IOException) {
+            SearchOutcome.Failed
+        } catch (e: RuntimeException) {
+            SearchOutcome.Failed
+        }
+    }
+
+    /** The playlists in the user's library, in their own order; null if they couldn't be read. */
+    fun getLibraryPlaylists(): List<BrowseItem>? {
+        val url = "$baseHttpUrl/library/playlists".toHttpUrl().newBuilder()
+            .addQueryParameter("limit", "500")
+            .build()
+        return try {
+            httpClient.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
+                if (response.code == 204) return emptyList()
+                if (!response.isSuccessful) return null
+                val body = response.body?.string() ?: return null
+                parseItems(BrowseKind.PLAYLIST, body)
+            }
+        } catch (e: IOException) {
+            null
+        } catch (e: RuntimeException) {
+            null
+        }
+    }
+
+    /** Creates an empty playlist at the top of the library; returns its URI, or null on failure. */
+    fun createPlaylist(name: String): String? {
+        val clean = name.trim().take(MAX_PLAYLIST_NAME_CHARS)
+        if (clean.isEmpty()) return null
+        val request = Request.Builder().url("$baseHttpUrl/library/playlists/create")
+            .post(buildJsonObject { put("name", clean) }.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        return try {
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return null
+                val body = response.body?.string() ?: return null
+                runCatching { json.decodeFromString<PlaylistCreatedDto>(body).uri }.getOrNull()?.takeIf { it.isNotEmpty() }
+            }
+        } catch (e: IOException) {
+            null
+        } catch (e: RuntimeException) {
+            null
+        }
+    }
+
+    /** Takes a playlist out of the library: deletes it if the user owns it, unfollows it otherwise. */
+    fun removePlaylist(playlistUri: String): Boolean =
+        postJson("/library/playlists/remove", buildJsonObject { put("playlist_uri", playlistUri) }) == 200
+
+    /** Starts playing [uri] (a track, album, artist or playlist). */
+    fun play(uri: String): Boolean = postJson("/player/play", buildJsonObject { put("uri", uri) }) == 200
+
+    fun addToQueue(uri: String): Boolean = postJson("/player/add_to_queue", buildJsonObject { put("uri", uri) }) == 200
+
+    internal fun parseItems(kind: BrowseKind, body: String): List<BrowseItem>? = runCatching {
+        when (kind) {
+            BrowseKind.TRACK -> json.decodeFromString<PageDto<SearchTrackDto>>(body).items.map {
+                BrowseItem(it.uri, it.name, listOf(it.artist_names.joinToString(", "), it.album_name)
+                    .filter(String::isNotBlank).joinToString(" · "), kind, httpsImageUrl(it.album_cover_url))
+            }
+            BrowseKind.ALBUM -> json.decodeFromString<PageDto<SearchAlbumDto>>(body).items.map {
+                BrowseItem(it.uri, it.name, listOf(it.artist_names.joinToString(", "), it.year.takeIf { y -> y > 0 }?.toString().orEmpty())
+                    .filter(String::isNotBlank).joinToString(" · "), kind, httpsImageUrl(it.image_url))
+            }
+            BrowseKind.ARTIST -> json.decodeFromString<PageDto<SearchArtistDto>>(body).items.map {
+                BrowseItem(it.uri, it.name, "", kind, httpsImageUrl(it.image_url))
+            }
+            BrowseKind.PLAYLIST -> json.decodeFromString<PageDto<SearchPlaylistDto>>(body).items.map {
+                BrowseItem(it.uri, it.name, it.owner_username, kind, httpsImageUrl(it.image_url), it.length?.coerceAtLeast(0))
+            }
+            // Rows are keyed by URI on screen, so a repeated one must not get through.
+        }.filter { it.uri.isNotEmpty() }.distinctBy { it.uri }
+    }.getOrNull()
 
     fun resume() = post("/player/resume")
     fun pause() = post("/player/pause")
@@ -322,9 +454,50 @@ sealed interface AuthCodeResult {
 }
 
 @Serializable
+private data class PageDto<T>(val total: Int = 0, val items: List<T> = emptyList())
+
+@Serializable
+private data class SearchTrackDto(
+    val uri: String = "",
+    val name: String = "",
+    val artist_names: List<String> = emptyList(),
+    val album_name: String = "",
+    val album_cover_url: String? = null,
+)
+
+@Serializable
+private data class SearchAlbumDto(
+    val uri: String = "",
+    val name: String = "",
+    val artist_names: List<String> = emptyList(),
+    val year: Int = 0,
+    val image_url: String? = null,
+)
+
+@Serializable
+private data class SearchArtistDto(val uri: String = "", val name: String = "", val image_url: String? = null)
+
+/** A search hit or a library entry; only the latter carries [length]. */
+@Serializable
+private data class SearchPlaylistDto(
+    val uri: String = "",
+    val name: String = "",
+    val owner_username: String = "",
+    val image_url: String? = null,
+    val length: Int? = null,
+)
+
+/** Image addresses come from outside the app: only fetch ones over https. */
+private fun httpsImageUrl(url: String?): String? = url?.takeIf { it.startsWith("https://") }
+
+@Serializable
+private data class PlaylistCreatedDto(val uri: String = "")
+
+@Serializable
 private data class QueueTrackDto(
     val name: String = "",
     val artist_names: List<String> = emptyList(),
+    val album_cover_url: String? = null,
 )
 
 @Serializable
@@ -338,6 +511,7 @@ private data class QueueEntryDto(
         name = track?.name?.takeIf { it.isNotBlank() },
         artistNames = track?.artist_names ?: emptyList(),
         provider = provider,
+        imageUrl = httpsImageUrl(track?.album_cover_url),
     )
 }
 
@@ -367,7 +541,27 @@ private data class ConnectDeviceDto(
 )
 
 @Serializable
-private data class ConnectNowPlayingDto(val paused: Boolean = false, val playing: Boolean = false)
+private data class ConnectNowPlayingDto(
+    val paused: Boolean = false,
+    val playing: Boolean = false,
+    val track_uri: String = "",
+    val track_name: String = "",
+    val artist_name: String = "",
+    val album_name: String = "",
+    val position: Long = 0,
+    val duration: Long = 0,
+    val album_cover_url: String? = null,
+) {
+    fun toModel() = ConnectNowPlaying(
+        trackUri = track_uri,
+        trackName = track_name,
+        artistName = artist_name,
+        albumName = album_name,
+        positionMs = position.coerceAtLeast(0),
+        durationMs = duration.coerceAtLeast(0),
+        albumCoverUrl = httpsImageUrl(album_cover_url),
+    )
+}
 
 @Serializable
 private data class ConnectDevicesDto(
@@ -378,6 +572,7 @@ private data class ConnectDevicesDto(
     fun toModel() = ConnectDevices(
         activeDeviceId = active_device_id,
         isPlaying = now_playing?.let { it.playing && !it.paused } ?: false,
+        nowPlaying = now_playing?.toModel(),
         devices = devices.filter { it.id.isNotEmpty() }.map {
             ConnectDevice(it.id, it.name, it.type, it.volume.coerceIn(0, 65535), it.is_self, it.is_active, it.is_offline, it.can_transfer)
         },

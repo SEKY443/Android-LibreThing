@@ -203,6 +203,13 @@ object GoLibrespotConfigWriter {
             appendLine("metadata:")
             appendLine("  enabled: true")
             appendLine()
+            // Opt-in only (see GoLibrespotConfig.searchEnabled): absent, the daemon sends nothing
+            // to Spotify's internal search service.
+            if (config.searchEnabled) {
+                appendLine("search:")
+                appendLine("  enabled: true")
+                appendLine()
+            }
             appendLine("cache:")
             appendLine("  enabled: true")
             appendLine("  dir: ${quote(cacheDirPath)}")

@@ -16,10 +16,12 @@ import android.widget.FrameLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import io.github.seky443.librething.GoLibrespotApplication
 import io.github.seky443.librething.service.SpotifyConnectServiceState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -105,6 +107,7 @@ object BlackScreenOverlayController {
         wm.addView(view, params)
         windowManager = wm
         overlayView = view
+        addClockIfEnabled(appContext, view)
         hideSystemBars(view)
         if (animate) view.animate().alpha(1f).setDuration(FADE_DURATION_MS).start()
     }
@@ -123,6 +126,21 @@ object BlackScreenOverlayController {
     }
 
     private const val FADE_DURATION_MS = 600L
+
+    /** The clock setting is read here rather than passed in: every way of showing the overlay
+     * wants the same one. */
+    private fun addClockIfEnabled(appContext: Context, view: View) {
+        val repository = (appContext as GoLibrespotApplication).settingsRepository
+        CoroutineScope(Dispatchers.Main).launch {
+            val prefs = repository.appPreferences.first()
+            // Still the overlay on screen? It may have been dismissed while the setting loaded.
+            if (!prefs.fakeSleepClockEnabled || overlayView !== view) return@launch
+            (view as FrameLayout).addView(
+                fakeSleepClock(appContext, prefs),
+                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
+            )
+        }
+    }
 
     private fun overlayWindowType(): Int =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

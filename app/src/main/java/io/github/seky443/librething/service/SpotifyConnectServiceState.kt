@@ -1,8 +1,11 @@
 package io.github.seky443.librething.service
 
+import io.github.seky443.librething.service.model.BrowseItem
+import io.github.seky443.librething.service.model.BrowseKind
 import io.github.seky443.librething.service.model.ConnectDevices
 import io.github.seky443.librething.service.model.ConnectionState
 import io.github.seky443.librething.service.model.PlayQueue
+import io.github.seky443.librething.service.model.SearchOutcome
 import io.github.seky443.librething.service.model.DeviceAuthPrompt
 import io.github.seky443.librething.service.model.LogEntry
 import io.github.seky443.librething.service.model.TrackInfo
@@ -151,9 +154,16 @@ object SpotifyConnectServiceState {
     fun seek(positionMs: Long) = apiClient?.seek(positionMs)
 
     // Blocking like the rest of these -- call off the main thread.
+    fun search(kind: BrowseKind, query: String): SearchOutcome = apiClient?.search(kind, query) ?: SearchOutcome.Failed
+    fun libraryPlaylists(): List<BrowseItem>? = apiClient?.getLibraryPlaylists()
+    fun createPlaylist(name: String): String? = apiClient?.createPlaylist(name)
+    fun removePlaylist(uri: String): Boolean = apiClient?.removePlaylist(uri) ?: false
+    fun playUri(uri: String): Boolean = apiClient?.play(uri) ?: false
+    fun addToQueue(uri: String): Boolean = apiClient?.addToQueue(uri) ?: false
     fun fetchQueue(): PlayQueue? = apiClient?.getQueue()
     fun fetchConnectDevices(): ConnectDevices? = apiClient?.getConnectDevices()
     fun transferTo(deviceId: String, paused: Boolean = false): Boolean = apiClient?.connectTransfer(deviceId, paused) ?: false
     fun commandDevice(deviceId: String, endpoint: String): Boolean = apiClient?.connectCommand(deviceId, endpoint) ?: false
+    fun seekDevice(deviceId: String, positionMs: Long): Boolean = apiClient?.connectSeek(deviceId, positionMs) ?: false
     fun setDeviceVolume(deviceId: String, volume: Int): Boolean = apiClient?.connectSetVolume(deviceId, volume) ?: false
 }

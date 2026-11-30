@@ -29,14 +29,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
@@ -52,6 +44,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.rounded.BroadcastOnHome
@@ -93,6 +86,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -115,6 +109,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -123,10 +120,12 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import io.github.seky443.librething.R
 import io.github.seky443.librething.data.DashboardBackgroundStyle
+import io.github.seky443.librething.data.PanelSection
 import io.github.seky443.librething.service.model.ConnectionState
 import io.github.seky443.librething.service.model.LogEntry
 import io.github.seky443.librething.service.model.LogLevel
 import io.github.seky443.librething.service.model.TrackInfo
+import io.github.seky443.librething.util.reportsUserInteraction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -141,6 +140,8 @@ import kotlin.math.roundToInt
  * also used by [TransportControlsRow] so the transport row lines up edge-to-edge with the
  * card above it instead of spanning the full column width. */
 private const val MediaCardWidthFraction = 0.78f
+
+private const val REMOTE_REFRESH_MS = 10_000L
 
 // Gesture-drag haptic tuning lives in GestureHaptics, shared with BlackScreenOverlayController's
 // own copy of the same gestures on the fake-sleep overlay.
@@ -363,11 +364,33 @@ fun SimpleDashboardScreen(
     viewModel: DashboardViewModel,
     onOpenSettings: () -> Unit,
 ) {
-    val connectionState by viewModel.connectionState.collectAsState()
-    val nowPlaying by viewModel.nowPlaying.collectAsState()
-    val volume by viewModel.volume.collectAsState()
-    val localDeviceVolumeFraction by viewModel.localDeviceVolumeFraction.collectAsState()
+    val localConnectionState by viewModel.connectionState.collectAsState()
+    val localNowPlaying by viewModel.nowPlaying.collectAsState()
+    val localVolume by viewModel.volume.collectAsState()
+    val symmetricDisplayMode by viewModel.symmetricDisplayMode.collectAsState()
+    val mergedPanelSections by viewModel.mergedPanelSections.collectAsState()
+    val volumeKeyFraction by viewModel.localDeviceVolumeFraction.collectAsState()
     val isServiceRunning by viewModel.isServiceRunning.collectAsState()
+    // While another device holds the playback (and that's switched on), this screen shows that
+    // one; the view model sends the controls there too.
+    val remote by viewModel.remotePlayback.collectAsState()
+    val connectionState = remote?.let { if (it.isPlaying) ConnectionState.Playing else ConnectionState.Paused }
+        ?: localConnectionState
+    val nowPlaying = remote?.track ?: localNowPlaying
+    val volume = remote?.let { it.volume to REMOTE_VOLUME_MAX } ?: localVolume
+    val localDeviceVolumeFraction = volumeKeyFraction.takeIf { remote == null }
+    val remoteNowPlayingEnabled by viewModel.remoteNowPlayingEnabled.collectAsState()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    // The daemon pushes changes, but not what it already knew when this screen appeared.
+    LaunchedEffect(remoteNowPlayingEnabled, isServiceRunning, localConnectionState) {
+        if (!remoteNowPlayingEnabled || !isServiceRunning) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                viewModel.refreshConnectDevices()
+                delay(REMOTE_REFRESH_MS)
+            }
+        }
+    }
     val logs by viewModel.logs.collectAsState()
     val volumeSliderEnabled by viewModel.volumeSliderEnabled.collectAsState()
     val volumeSliderLandscapeOnly by viewModel.volumeSliderLandscapeOnly.collectAsState()
@@ -376,6 +399,7 @@ fun SimpleDashboardScreen(
     val hideFakeSleepButtonEnabled by viewModel.hideFakeSleepButtonEnabled.collectAsState()
     val hideQueueButtonEnabled by viewModel.hideQueueButtonEnabled.collectAsState()
     val hideDevicesButtonEnabled by viewModel.hideDevicesButtonEnabled.collectAsState()
+    val hideSearchButtonEnabled by viewModel.hideSearchButtonEnabled.collectAsState()
     val hideIconRowInLandscapeEnabled by viewModel.hideIconRowInLandscapeEnabled.collectAsState()
     val hideLastSessionLabelInLandscapeEnabled by viewModel.hideLastSessionLabelInLandscapeEnabled.collectAsState()
     val landscapeStretchTransportRowEnabled by viewModel.landscapeStretchTransportRowEnabled.collectAsState()
@@ -390,10 +414,7 @@ fun SimpleDashboardScreen(
     val context = LocalContext.current
 
     var showConsole by remember { mutableStateOf(false) }
-    var showQueue by remember { mutableStateOf(false) }
-    var showDevices by remember { mutableStateOf(false) }
-    if (showQueue) QueueSheet(viewModel = viewModel, onDismiss = { showQueue = false })
-    if (showDevices) DevicesSheet(viewModel = viewModel, onDismiss = { showDevices = false })
+    var openSheet by remember { mutableStateOf<DashboardSheet?>(null) }
     val track = nowPlaying
     val hasTrack = track != null
     // No cover art exists to toggle to until a track loads, regardless of the toggle itself.
@@ -431,14 +452,6 @@ fun SimpleDashboardScreen(
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val effectiveVolumeSliderEnabled = volumeSliderEnabled && (!volumeSliderLandscapeOnly || isLandscape)
 
-    // Status bar and gesture-nav insets aren't the same size (status bar is taller), so
-    // matching them 1:1 via plain safeDrawingPadding() left a visibly bigger gap above the
-    // cover art than below the bottom buttons. Padding both sides by the larger of the two
-    // instead makes the top/bottom gaps read as equal.
-    val statusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val navigationBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val symmetricVerticalInset = maxOf(statusBarInset, navigationBarInset)
-
     // Resolved here (composable scope) rather than inside the lambdas below, which aren't
     // composable themselves.
     val consoleLongPressHint = stringResource(R.string.toast_console_long_press_hint)
@@ -461,6 +474,44 @@ fun SimpleDashboardScreen(
         haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
         Toast.makeText(context, fakeSleepWakeHint, Toast.LENGTH_SHORT).show()
         viewModel.fakeSleep()
+    }
+
+    // Buttons that aren't on screen -- hidden in Settings, or the whole icon row in landscape --
+    // stay reachable through the long-press sheets.
+    val iconRowHidden = isLandscape && hideIconRowInLandscapeEnabled
+    val hiddenSections = buildSet {
+        if (iconRowHidden || hideSearchButtonEnabled) add(PanelSection.SEARCH)
+        if (iconRowHidden || hideQueueButtonEnabled) add(PanelSection.QUEUE)
+        if (iconRowHidden || hideDevicesButtonEnabled) add(PanelSection.DEVICES)
+    }
+    val hiddenActions = buildList {
+        // Same condition as the button: there's nothing to switch to without a track.
+        if (hasTrack && (iconRowHidden || hideConsoleButtonEnabled)) {
+            add(
+                if (effectiveShowConsole) {
+                    SheetAction(Icons.Filled.MusicNote, R.string.content_desc_show_cover_art, onToggleConsole)
+                } else {
+                    SheetAction(Icons.Filled.Terminal, R.string.content_desc_show_console, onToggleConsole)
+                },
+            )
+        }
+        if (iconRowHidden || hideFakeSleepButtonEnabled) {
+            add(SheetAction(Icons.Filled.Bedtime, R.string.content_desc_fake_sleep, onFakeSleep))
+        }
+        if (iconRowHidden) add(SheetAction(Icons.Filled.LinkOff, R.string.menu_stop_server, viewModel::toggleService))
+    }
+
+    // A long press on a dashboard button: the combined panel if anything is merged into it, else a
+    // menu. Without a server only Settings has anything to show. (combinedClickable already gives
+    // the long-press haptic.)
+    val onLongPressButton: () -> Unit = {
+        when {
+            !isServiceRunning -> onOpenSettings()
+            mergedPanelSections.isEmpty() -> openSheet = DashboardSheet.Menu
+            else -> openSheet = DashboardSheet.Panel(
+                PanelSection.entries.filter { it in mergedPanelSections || it in hiddenSections },
+            )
+        }
     }
 
     // OLED black is always a dark background; blurred-cover only is while it's actually
@@ -597,9 +648,8 @@ fun SimpleDashboardScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .padding(horizontal = 32.dp)
-                .padding(top = symmetricVerticalInset + 32.dp, bottom = symmetricVerticalInset + 32.dp),
+                .screenEdgeInsets(symmetricDisplayMode)
+                .padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
         if (isLandscape) {
@@ -670,8 +720,10 @@ fun SimpleDashboardScreen(
                         effectiveShowConsole = effectiveShowConsole,
                         onToggleConsole = onToggleConsole,
                         onFakeSleep = onFakeSleep,
-                        onOpenQueue = { showQueue = true },
-                        onOpenDevices = { showDevices = true },
+                        onLongPressButton = onLongPressButton,
+                        onOpenQueue = { openSheet = DashboardSheet.Queue },
+                        onOpenDevices = { openSheet = DashboardSheet.Devices },
+                        onOpenSearch = { openSheet = DashboardSheet.Search },
                         onSettingsTap = {
                             haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
                             if (isServiceRunning) viewModel.toggleService() else onOpenSettings()
@@ -688,8 +740,9 @@ fun SimpleDashboardScreen(
                         isLandscape = true,
                         hideConsoleButtonEnabled = hideConsoleButtonEnabled,
                         hideFakeSleepButtonEnabled = hideFakeSleepButtonEnabled,
-                        hideQueueButtonEnabled = hideQueueButtonEnabled,
-                        hideDevicesButtonEnabled = hideDevicesButtonEnabled,
+                        hideQueueButtonEnabled = hideQueueButtonEnabled || PanelSection.QUEUE in mergedPanelSections,
+                        hideDevicesButtonEnabled = hideDevicesButtonEnabled || PanelSection.DEVICES in mergedPanelSections,
+                        hideSearchButtonEnabled = hideSearchButtonEnabled || PanelSection.SEARCH in mergedPanelSections,
                         hideIconRowInLandscapeEnabled = hideIconRowInLandscapeEnabled,
                         landscapeStretchTransportRowEnabled = landscapeStretchTransportRowEnabled,
                     )
@@ -699,7 +752,8 @@ fun SimpleDashboardScreen(
             // Narrower than full width -- a smaller card reads less bulky and leaves more of
             // the page background visible, with the title kept close underneath it (see the
             // small fixed gap below) rather than stranded in the middle of the screen.
-            Spacer(modifier = Modifier.height(24.dp))
+            // Left out under symmetric display, which promises equal space above and below.
+            if (symmetricDisplayMode == null) Spacer(modifier = Modifier.height(24.dp))
             MediaCard(
                 modifier = Modifier.fillMaxWidth(MediaCardWidthFraction).aspectRatio(1f),
                 effectiveShowConsole = effectiveShowConsole,
@@ -749,8 +803,10 @@ fun SimpleDashboardScreen(
                 effectiveShowConsole = effectiveShowConsole,
                 onToggleConsole = onToggleConsole,
                 onFakeSleep = onFakeSleep,
-                onOpenQueue = { showQueue = true },
-                onOpenDevices = { showDevices = true },
+                onLongPressButton = onLongPressButton,
+                onOpenQueue = { openSheet = DashboardSheet.Queue },
+                onOpenDevices = { openSheet = DashboardSheet.Devices },
+                onOpenSearch = { openSheet = DashboardSheet.Search },
                 onSettingsTap = {
                     haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     if (isServiceRunning) viewModel.toggleService() else onOpenSettings()
@@ -764,13 +820,27 @@ fun SimpleDashboardScreen(
                 onVolumeChange = viewModel::setVolume,
                 hideConsoleButtonEnabled = hideConsoleButtonEnabled,
                 hideFakeSleepButtonEnabled = hideFakeSleepButtonEnabled,
-                hideQueueButtonEnabled = hideQueueButtonEnabled,
-                hideDevicesButtonEnabled = hideDevicesButtonEnabled,
+                hideQueueButtonEnabled = hideQueueButtonEnabled || PanelSection.QUEUE in mergedPanelSections,
+                hideDevicesButtonEnabled = hideDevicesButtonEnabled || PanelSection.DEVICES in mergedPanelSections,
+                hideSearchButtonEnabled = hideSearchButtonEnabled || PanelSection.SEARCH in mergedPanelSections,
             )
         }
         }
     }
     }
+    }
+
+    // Outside the theme override above, so sheets keep the app's own colors; and last, so one
+    // drawn inside the screen (see AppSheet) lies on top.
+    openSheet?.let { sheet ->
+        DashboardSheetHost(
+            sheet = sheet,
+            viewModel = viewModel,
+            hiddenActions = hiddenActions,
+            onShow = { openSheet = it },
+            onOpenSettings = onOpenSettings,
+            onDismiss = { openSheet = null },
+        )
     }
 }
 
@@ -1069,7 +1139,8 @@ private fun MediaCard(
         }
     }
 
-    if (showConsoleOptions) {
+    // Not in the screensaver, where a sheet from this deep in the page can't be shown.
+    if (showConsoleOptions && LocalScreensaverHost.current == null) {
         val clipboard = LocalClipboardManager.current
         val copiedToClipboardMessage = stringResource(R.string.toast_copied_to_clipboard)
         ConsoleOptionsSheet(
@@ -1097,7 +1168,7 @@ private fun ConsoleOptionsSheet(
     onCopy: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.reportsUserInteraction()) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -1262,8 +1333,10 @@ private fun ColumnScope.NowPlayingInfoAndControls(
     effectiveShowConsole: Boolean,
     onToggleConsole: () -> Unit,
     onFakeSleep: () -> Unit,
+    onLongPressButton: () -> Unit,
     onOpenQueue: () -> Unit,
     onOpenDevices: () -> Unit,
+    onOpenSearch: () -> Unit,
     onSettingsTap: () -> Unit,
     onSettingsLongPress: () -> Unit,
     onSeek: (Long) -> Unit,
@@ -1279,6 +1352,7 @@ private fun ColumnScope.NowPlayingInfoAndControls(
     hideFakeSleepButtonEnabled: Boolean = false,
     hideQueueButtonEnabled: Boolean = false,
     hideDevicesButtonEnabled: Boolean = false,
+    hideSearchButtonEnabled: Boolean = false,
     hideIconRowInLandscapeEnabled: Boolean = false,
     landscapeStretchTransportRowEnabled: Boolean = false,
 ) {
@@ -1366,6 +1440,7 @@ private fun ColumnScope.NowPlayingInfoAndControls(
         onPlayPause = onPlayPause,
         onNext = onNext,
         onStartServer = onStartServer,
+        onLongPress = onLongPressButton,
         stretchFullWidth = isLandscape && landscapeStretchTransportRowEnabled,
     )
 
@@ -1390,6 +1465,7 @@ private fun ColumnScope.NowPlayingInfoAndControls(
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         enabled = hasTrack,
                         onClick = onToggleConsole,
+                        onLongClick = onLongPressButton,
                     )
                 }
                 // Both need a live session behind them, so they only appear once the server runs;
@@ -1401,6 +1477,16 @@ private fun ColumnScope.NowPlayingInfoAndControls(
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         enabled = hasTrack,
                         onClick = onOpenQueue,
+                        onLongClick = onLongPressButton,
+                    )
+                }
+                if (!hideSearchButtonEnabled) {
+                    CornerIconButton(
+                        icon = Icons.Filled.Search,
+                        contentDescription = stringResource(R.string.content_desc_search),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        onClick = onOpenSearch,
+                        onLongClick = onLongPressButton,
                     )
                 }
                 if (!hideDevicesButtonEnabled) {
@@ -1409,6 +1495,7 @@ private fun ColumnScope.NowPlayingInfoAndControls(
                         contentDescription = stringResource(R.string.content_desc_connect_devices),
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         onClick = onOpenDevices,
+                        onLongClick = onLongPressButton,
                     )
                 }
                 if (!hideFakeSleepButtonEnabled) {
@@ -1417,6 +1504,7 @@ private fun ColumnScope.NowPlayingInfoAndControls(
                         contentDescription = stringResource(R.string.content_desc_fake_sleep),
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         onClick = onFakeSleep,
+                        onLongClick = onLongPressButton,
                     )
                 }
             }
@@ -1468,6 +1556,7 @@ private fun TransportControlsRow(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onStartServer: () -> Unit,
+    onLongPress: () -> Unit,
     stretchFullWidth: Boolean = false,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -1492,6 +1581,8 @@ private fun TransportControlsRow(
     val pressSpec = tween<Float>(220, easing = FastOutSlowInEasing)
     val isPlaying = connectionState == ConnectionState.Playing
     val onSecondaryColor = MaterialTheme.colorScheme.onSurface
+    // White on an accent that is itself nearly white would vanish.
+    val onAccentColor = if (accentColor.luminance() > 0.5f) Color.Black else Color.White
 
     // Play/pause and track-change events reach this screen the same way whether they came
     // from a tap here or from another Spotify Connect client -- there's no signal that
@@ -1541,6 +1632,7 @@ private fun TransportControlsRow(
         when {
             !isServiceRunning -> TransportButtonBox(
                 weight = playWeight,
+                onLongClick = onLongPress,
                 shape = RoundedCornerShape(28.dp),
                 color = accentColor,
                 enabled = true,
@@ -1549,12 +1641,13 @@ private fun TransportControlsRow(
                 Icon(
                     Icons.Filled.PowerSettingsNew,
                     contentDescription = stringResource(R.string.content_desc_start_server),
-                    tint = Color.White,
+                    tint = onAccentColor,
                     modifier = Modifier.size(32.dp),
                 )
             }
             hasTrack -> TransportButtonBox(
                 weight = playWeight,
+                onLongClick = onLongPress,
                 shape = RoundedCornerShape(playCorner),
                 color = accentColor,
                 enabled = true,
@@ -1567,7 +1660,7 @@ private fun TransportControlsRow(
                 Icon(
                     if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = stringResource(R.string.content_desc_play_pause),
-                    tint = Color.White,
+                    tint = onAccentColor,
                     modifier = Modifier.size(32.dp),
                 )
             }
@@ -1577,6 +1670,7 @@ private fun TransportControlsRow(
             // to "play" yet, and a disabled play icon reads as broken, not as "waiting".
             else -> TransportButtonBox(
                 weight = playWeight,
+                onLongClick = onLongPress,
                 shape = RoundedCornerShape(playCorner),
                 color = secondaryColor,
                 enabled = false,
@@ -1617,6 +1711,7 @@ private fun RowScope.TransportButtonBox(
     color: Color,
     enabled: Boolean,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     Box(
@@ -1625,7 +1720,12 @@ private fun RowScope.TransportButtonBox(
             .fillMaxHeight()
             .clip(shape)
             .background(if (enabled) color else color.copy(alpha = 0.4f))
-            .clickable(enabled = enabled, onClick = onClick),
+            // A disabled button still takes its long press.
+            .combinedClickable(
+                enabled = enabled || onLongClick != null,
+                onClick = { if (enabled) onClick() },
+                onLongClick = onLongClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         content()
@@ -1646,7 +1746,12 @@ private fun CornerIconButton(
         modifier = Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
+            // A disabled button still takes its long press.
+            .combinedClickable(
+                enabled = enabled || onLongClick != null,
+                onClick = { if (enabled) onClick() },
+                onLongClick = onLongClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = contentDescription, tint = contentColor)
