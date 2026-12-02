@@ -113,9 +113,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.size.Size
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
@@ -151,7 +153,14 @@ private const val REMOTE_REFRESH_MS = 10_000L
 private const val COVER_TRANSITION_EXIT_SCALE = 0.75f
 private const val COVER_TRANSITION_SCALE_MS = 160
 private const val COVER_TRANSITION_SLIDE_MS = 200
+/** The card's cover. At a fixed size, so one loaded ahead of time is found again as it is. */
+private fun coverRequest(context: android.content.Context, url: String) =
+    ImageRequest.Builder(context).data(url).size(Size.ORIGINAL).crossfade(true).build()
+
 private const val COVER_TRANSITION_WAIT_TIMEOUT_MS = 4000L
+private const val COVER_TRANSITION_COVER_WAIT_MS = 2500L
+private const val COVER_TRANSITION_COVER_SETTLE_MS = 300L
+private const val COVER_TRANSITION_POLL_MS = 50L
 // Fraction of the card's own width, not a pixel value -- resolved against the actual
 // graphicsLayer size in coverSkipTransition. >1 so the cover fully clears the card at any
 // aspect before the entrance animation snaps it to the opposite side.
@@ -581,8 +590,16 @@ fun SimpleDashboardScreen(
     var coverTransitionJob by remember { mutableStateOf<Job?>(null) }
     val coverTransitionScope = rememberCoroutineScope()
     val currentTrackUri by rememberUpdatedState(track?.uri)
+    val currentCoverUrl by rememberUpdatedState(track?.albumCoverUrl)
+
+    // Kept by the progress bar. Not state: only read when a skip is made.
+    val shownPositionMs = remember { longArrayOf(0L) }
 
     fun triggerCoverSkipTransition(exitDirection: Float, shrinkFirst: Boolean = false) {
+        // Previous (it exits to the right) only rewinds late in a track, and another device decides
+        // that for itself: nothing changes to wait for, so the cover just goes out and comes back.
+        val rewinds = exitDirection > 0f &&
+            previousOnlyRewinds(shownPositionMs[0], alwaysSkips = previousAlwaysSkips && remote == null)
         coverTransitionJob?.cancel()
         coverTransitionJob = coverTransitionScope.launch {
             isCoverTransitioning = true
@@ -602,8 +619,27 @@ fun SimpleDashboardScreen(
             // Bounded wait for the actual track change (a skip can be a no-op, e.g. at the end
             // of a non-repeating queue) -- past the timeout, just settle back as if nothing
             // happened rather than leaving the cover stranded off-screen.
-            withTimeoutOrNull(COVER_TRANSITION_WAIT_TIMEOUT_MS) {
-                snapshotFlow { currentTrackUri }.first { it != trackAtStart }
+            if (!rewinds) {
+                withTimeoutOrNull(COVER_TRANSITION_WAIT_TIMEOUT_MS) {
+                    snapshotFlow { currentTrackUri }.first { it != trackAtStart }
+                }
+            }
+            // The new track's cover comes a moment after the track itself, and a few updates can
+            // pass through "no cover" on the way. Sliding in meanwhile would show an empty card,
+            // flashing, so wait for a cover that has stayed put, and have its picture loaded.
+            if (!rewinds && currentTrackUri != trackAtStart) {
+                withTimeoutOrNull(COVER_TRANSITION_COVER_WAIT_MS) {
+                    var seen = currentTrackUri to currentCoverUrl
+                    var stableMs = 0L
+                    while (seen.second == null || stableMs < COVER_TRANSITION_COVER_SETTLE_MS) {
+                        delay(COVER_TRANSITION_POLL_MS)
+                        val now = currentTrackUri to currentCoverUrl
+                        if (now == seen) stableMs += COVER_TRANSITION_POLL_MS else { seen = now; stableMs = 0L }
+                    }
+                    seen.second?.let { url ->
+                        runCatching { SingletonImageLoader.get(context).execute(coverRequest(context, url)) }
+                    }
+                }
             }
             coverTransitionOffset.snapTo(-exitDirection)
             coverTransitionScale.snapTo(COVER_TRANSITION_EXIT_SCALE)
@@ -617,18 +653,12 @@ fun SimpleDashboardScreen(
     // The previous and next buttons can play the same transition -- not over the console, which
     // has no cover to move.
     val animateButtonSkips = skipButtonAnimationEnabled && hasTrack && !effectiveShowConsole
-    // Kept by the progress bar. Not state: only read when a button is pressed.
-    val shownPositionMs = remember { longArrayOf(0L) }
     val onNextButton: () -> Unit = {
         if (animateButtonSkips) triggerCoverSkipTransition(-COVER_TRANSITION_OFFSET_MAGNITUDE, shrinkFirst = true)
         viewModel.next()
     }
     val onPreviousButton: () -> Unit = {
-        // Another device decides for itself, and rewinds as Spotify's clients do.
-        val rewinds = previousOnlyRewinds(shownPositionMs[0], alwaysSkips = previousAlwaysSkips && remote == null)
-        if (animateButtonSkips && !rewinds) {
-            triggerCoverSkipTransition(COVER_TRANSITION_OFFSET_MAGNITUDE, shrinkFirst = true)
-        }
+        if (animateButtonSkips) triggerCoverSkipTransition(COVER_TRANSITION_OFFSET_MAGNITUDE, shrinkFirst = true)
         viewModel.previous()
     }
 
@@ -1167,15 +1197,23 @@ private fun MediaCard(
         // Crossfade rather than an instant swap -- covers both the console/cover-art toggle
         // and idle's cover-art/placeholder-icon switch, keyed on whichever of the two is
         // showing so it only replays when the shown content actually changes.
-        Crossfade(targetState = effectiveShowConsole to track?.albumCoverUrl, animationSpec = tween(350), label = "mediaCardContent") { (showConsole, albumCoverUrl) ->
+        // While the cover is being moved, a track change that passes through "no cover" keeps the
+        // last one instead of flashing the placeholder.
+        val liveCoverUrl = track?.albumCoverUrl
+        var lastCoverUrl by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(liveCoverUrl) { if (liveCoverUrl != null) lastCoverUrl = liveCoverUrl }
+        val shownCoverUrl = if (liveCoverUrl == null && isCoverTransitioning) lastCoverUrl else liveCoverUrl
+        Crossfade(targetState = effectiveShowConsole to shownCoverUrl, animationSpec = tween(350), label = "mediaCardContent") { (showConsole, albumCoverUrl) ->
             if (showConsole) {
                 ConsoleLogList(
                     logs = logs.filter { it.level in activeLevels },
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (albumCoverUrl != null) {
+                // Remembered: a request built afresh each time looks different to Coil, which then
+                // loads the same picture again, leaving the card empty for a moment.
                 AsyncImage(
-                    model = ImageRequest.Builder(context).data(albumCoverUrl).crossfade(true).build(),
+                    model = remember(context, albumCoverUrl) { coverRequest(context, albumCoverUrl) },
                     contentDescription = stringResource(R.string.content_desc_album_art),
                     // Clipped *after* (inside) the scale/translate transform, not before --
                     // Modifier chain order puts an earlier .clip() outside the later
