@@ -1,6 +1,11 @@
 package io.github.seky443.librething.service
 
 import io.github.seky443.librething.service.model.BrowseKind
+import io.github.seky443.librething.service.model.SearchOutcome
+import io.github.seky443.librething.util.GoLibrespotPaths
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -25,6 +30,35 @@ class GoLibrespotApiClientTest {
     }
 
     private val parser = GoLibrespotApiClient(onEvent = {}, onLog = {})
+
+    @Test
+    fun `a search that takes the engine a while is waited for`() {
+        val server = ServerSocket()
+        server.reuseAddress = true
+        server.bind(InetSocketAddress(GoLibrespotPaths.API_HOST, GoLibrespotPaths.API_PORT))
+        val answer = thread(isDaemon = true) {
+            runCatching {
+                server.accept().use { socket ->
+                    val request = socket.getInputStream().bufferedReader()
+                    while (!request.readLine().isNullOrEmpty()) Unit
+                    // Longer than the app's usual patience, well within the engine's for a search.
+                    Thread.sleep(6_000)
+                    val body = """{"items":[{"uri":"spotify:track:a","name":"A"}]}"""
+                    socket.getOutputStream().write(
+                        "HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray(),
+                    )
+                }
+            }
+        }
+        try {
+            val outcome = parser.search(BrowseKind.TRACK, "a")
+
+            assertEquals(listOf("A"), (outcome as? SearchOutcome.Results)?.items?.map { it.title })
+        } finally {
+            server.close()
+            answer.join()
+        }
+    }
 
     @Test
     fun `each search kind reads its own cover field`() {

@@ -38,6 +38,7 @@ import java.util.concurrent.TimeUnit
 
 private val JSON_MEDIA_TYPE = "application/json".toMediaType()
 
+private const val SPOTIFY_CALL_TIMEOUT_SECONDS = 35L
 private const val SEARCH_PAGE_SIZE = 20
 
 // The daemon rejects longer queries, and Spotify truncates longer playlist names.
@@ -85,6 +86,12 @@ class GoLibrespotApiClient(
         .connectTimeout(2, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS) // needed to keep the /events socket open indefinitely
         .callTimeout(5, TimeUnit.SECONDS)
+        .build()
+
+    // For requests the daemon can only answer after asking Spotify: it gives searches up to 15 s
+    // and library requests up to 30 s, so giving up before that would report failures that aren't.
+    private val spotifyCallClient = httpClient.newBuilder()
+        .callTimeout(SPOTIFY_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .build()
 
     private var webSocket: WebSocket? = null
@@ -308,7 +315,7 @@ class GoLibrespotApiClient(
             .addQueryParameter("limit", limit.coerceIn(1, 50).toString())
             .build()
         return try {
-            httpClient.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
+            spotifyCallClient.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
                 when {
                     response.code == 404 -> SearchOutcome.Disabled
                     response.code == 204 -> SearchOutcome.NoSession
@@ -333,7 +340,7 @@ class GoLibrespotApiClient(
             .addQueryParameter("limit", "500")
             .build()
         return try {
-            httpClient.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
+            spotifyCallClient.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
                 if (response.code == 204) return emptyList()
                 if (!response.isSuccessful) return null
                 val body = response.body?.string() ?: return null
@@ -354,7 +361,7 @@ class GoLibrespotApiClient(
             .post(buildJsonObject { put("name", clean) }.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
         return try {
-            httpClient.newCall(request).execute().use { response ->
+            spotifyCallClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
                 val body = response.body?.string() ?: return null
                 runCatching { json.decodeFromString<PlaylistCreatedDto>(body).uri }.getOrNull()?.takeIf { it.isNotEmpty() }
@@ -421,13 +428,14 @@ class GoLibrespotApiClient(
 
     /** JSON built by the serializer rather than string-concatenated, since values like device ids
      * come from the network. Returns the HTTP status, or null if the call failed outright. */
-    private fun postJson(path: String, body: JsonObject): Int? = postForStatus(path, body.toString())
+    private fun postJson(path: String, body: JsonObject): Int? =
+        postForStatus(path, body.toString(), spotifyCallClient)
 
-    private fun postForStatus(path: String, jsonBody: String?): Int? {
+    private fun postForStatus(path: String, jsonBody: String?, client: OkHttpClient = httpClient): Int? {
         val body = jsonBody?.toRequestBody(JSON_MEDIA_TYPE) ?: emptyJsonBody
         val request = Request.Builder().url("$baseHttpUrl$path").post(body).build()
         return try {
-            httpClient.newCall(request).execute().use { it.code }
+            client.newCall(request).execute().use { it.code }
         } catch (e: IOException) {
             onLog(LogEntry(LogLevel.WARN, "API call to $path failed: ${e.message}"))
             null
