@@ -34,6 +34,14 @@ and its screen can be a player, a remote, a bedside clock or simply black.
 </tr>
 </table>
 
+## Download & Install
+
+You **do not** need to build the app yourself. Pre-built APKs are available directly on GitHub:
+
+1. Go to the [**Releases**](https://github.com/SEKY443/Android-LibreThing/releases/latest/) page.
+2. Under the latest release at the top, expand **Assets** and download **`app-universal-release.apk`** *(if you don't konw which one to choose.)*
+3. Open the downloaded file on your Android device to install it. *(If prompted, allow your browser or file manager to install apps from unknown sources.)*
+
 ## What it can do
 
 ### A speaker that stays on
