@@ -4,8 +4,9 @@ import android.content.res.Configuration
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -72,6 +74,7 @@ import io.github.seky443.librething.ui.dashboard.clockWidgetText
 import io.github.seky443.librething.util.GoogleFonts
 import io.github.seky443.librething.util.UserInteraction
 import io.github.seky443.librething.util.reportsUserInteraction
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -207,9 +210,58 @@ private fun ClockPreview(
     val columns = ClockLayout.columns(landscape)
     val rows = ClockLayout.rows(landscape)
 
+    // Measured sizes, for placing the elements and the stretch handle and for finding what's under
+    // the finger.
+    val sizes = remember(landscape) { mutableStateMapOf<ClockElementType, IntSize>() }
+    val latestLayout by rememberUpdatedState(layout)
+    val latestSelected by rememberUpdatedState(selected)
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    val latestOnMove by rememberUpdatedState(onMove)
+
     BoxWithConstraints(
         Modifier
             .aspectRatio(screenWidth.toFloat() / screenHeight)
+            // On the preview itself, which stays put: a detector on the element being dragged
+            // moves with it and lets go after the first step.
+            .pointerInput(landscape) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val canvas = size
+                    val grid = IntSize(columns, rows)
+                    fun topLeft(element: ClockElement, elementSize: IntSize) =
+                        elementTopLeft(element, elementSize, canvas, grid)
+                    // The selected element's dot comes first, then whatever lies on top.
+                    val chosen = latestLayout.element(latestSelected, landscape)
+                    val chosenSize = sizes[chosen.type]
+                    val onDot = chosen.visible && chosenSize != null &&
+                        (down.position - handleCentre(topLeft(chosen, chosenSize), chosenSize, canvas, HandleTouch.toPx()))
+                            .getDistance() <= HandleTouch.toPx() / 2
+                    val grabbed = if (onDot) {
+                        chosen
+                    } else {
+                        latestLayout.elements(landscape).lastOrNull { element ->
+                            val elementSize = sizes[element.type] ?: return@lastOrNull false
+                            element.visible && touchArea(topLeft(element, elementSize), elementSize, HandleTouch.toPx())
+                                .contains(down.position)
+                        }
+                    } ?: return@awaitEachGesture
+                    val startSize = sizes[grabbed.type] ?: return@awaitEachGesture
+                    down.consume()
+                    latestOnSelect(grabbed.type)
+                    drag(down.id) { change ->
+                        change.consume()
+                        // Always from where the gesture began, so rounding never adds up.
+                        val moved = change.position - down.position
+                        val now = latestLayout.element(grabbed.type, landscape)
+                        val next = if (onDot) {
+                            stretched(grabbed, startSize, moved, canvas, grid)
+                        } else {
+                            dragged(grabbed, moved, canvas, grid)
+                        }
+                        if (next != now) latestOnMove(next)
+                    }
+                }
+            }
             .background(Color.Black, RoundedCornerShape(16.dp))
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
     ) {
@@ -231,11 +283,7 @@ private fun ClockPreview(
             }
         }
 
-        // Measured sizes, for placing the elements and the stretch handle.
-        val sizes = remember(landscape) { mutableStateMapOf<ClockElementType, IntSize>() }
-
         layout.elements(landscape).filter { it.visible }.forEach { element -> key(landscape, element.type) {
-            val latest by rememberUpdatedState(element)
             val textSize = sizes[element.type] ?: IntSize.Zero
             val pattern = element.type.pattern24Hour
             val shown = if (pattern != null) {
@@ -256,126 +304,78 @@ private fun ClockPreview(
                 softWrap = false,
                 modifier = Modifier
                     // Same placement rule as on the real screen: centred on the point, kept inside.
-                    .offset {
-                        IntOffset(
-                            (width * element.column / columns - textSize.width / 2)
-                                .coerceIn(0, maxOf(0, width - textSize.width)),
-                            (height * element.row / rows - textSize.height / 2)
-                                .coerceIn(0, maxOf(0, height - textSize.height)),
-                        )
-                    }
+                    .offset { elementTopLeft(element, textSize, IntSize(width, height), IntSize(columns, rows)) }
                     .wrapContentSize(unbounded = true)
                     .onSizeChanged { sizes[element.type] = it }
-                    .border(1.dp, if (selected == element.type) MaterialTheme.colorScheme.primary else Color.Transparent)
-                    .pointerInput(element.type) { detectTapGestures { onSelect(element.type) } }
-                    .pointerInput(element.type, width, height) {
-                        // Follows the finger in pixels and snaps the element to the nearest point.
-                        var finger = Offset.Zero
-                        detectDragGestures(
-                            onDragStart = {
-                                onSelect(element.type)
-                                finger = Offset(
-                                    width * latest.column.toFloat() / columns,
-                                    height * latest.row.toFloat() / rows,
-                                )
-                            },
-                        ) { change, drag ->
-                            change.consume()
-                            finger = Offset((finger.x + drag.x).coerceIn(0f, width.toFloat()), (finger.y + drag.y).coerceIn(0f, height.toFloat()))
-                            val column = (finger.x / width * columns).roundToInt()
-                            val row = (finger.y / height * rows).roundToInt()
-                            if (column != latest.column || row != latest.row) onMove(latest.copy(column = column, row = row))
-                        }
-                    },
+                    .border(1.dp, if (selected == element.type) MaterialTheme.colorScheme.primary else Color.Transparent),
             )
         } }
 
-        // After all the elements, so none of them can lie over it and take the touch.
+        // The dot on the selected element's bottom right corner, drawn above every element.
         val target = layout.element(selected, landscape)
         val targetSize = sizes[selected]
         if (target.visible && targetSize != null) {
-            key(landscape, selected) {
-                StretchHandle(
-                    // On the element's bottom right corner, wherever the clamping put that.
-                    corner = {
-                        IntOffset(
-                            (width * target.column / columns - targetSize.width / 2)
-                                .coerceIn(0, maxOf(0, width - targetSize.width)) + targetSize.width,
-                            (height * target.row / rows - targetSize.height / 2)
-                                .coerceIn(0, maxOf(0, height - targetSize.height)) + targetSize.height,
-                        )
-                    },
-                    element = target,
-                    elementSize = targetSize,
-                    screen = IntSize(width, height),
-                    grid = IntSize(columns, rows),
-                    onStretch = onMove,
-                )
+            Box(
+                Modifier
+                    .offset {
+                        val canvas = IntSize(width, height)
+                        val topLeft = elementTopLeft(target, targetSize, canvas, IntSize(columns, rows))
+                        val centre = handleCentre(topLeft, targetSize, canvas, HandleTouch.toPx())
+                        val half = HandleTouch.roundToPx() / 2
+                        IntOffset(centre.x.roundToInt() - half, centre.y.roundToInt() - half)
+                    }
+                    .size(HandleTouch),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(20.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
             }
         }
     }
 }
 
-/** A dot to drag for pulling the selected element's characters wider or taller, each on its own.
- * The element stays centred on its point, so it grows both ways and no bigger than the screen. */
-@Composable
-private fun StretchHandle(
-    corner: () -> IntOffset,
-    element: ClockElement,
-    elementSize: IntSize,
-    screen: IntSize,
-    grid: IntSize,
-    onStretch: (ClockElement) -> Unit,
-) {
-    val latestElement by rememberUpdatedState(element)
-    val latestSize by rememberUpdatedState(elementSize)
-    val touch = 48.dp
-    Box(
-        Modifier
-            .offset {
-                val half = touch.roundToPx() / 2
-                val at = corner()
-                // Kept within reach even when the element fills the preview.
-                IntOffset((at.x - half).coerceAtMost(screen.width - half), (at.y - half).coerceAtMost(screen.height - half))
-            }
-            .size(touch)
-            .pointerInput(element.type, screen) {
-                var start = latestElement
-                var startSize = latestSize
-                var dragged = Offset.Zero
-                detectDragGestures(
-                    onDragStart = {
-                        start = latestElement
-                        startSize = latestSize
-                        dragged = Offset.Zero
-                    },
-                ) { change, drag ->
-                    change.consume()
-                    if (startSize.width == 0 || startSize.height == 0) return@detectDragGestures
-                    dragged += drag
-                    // Both edges move, so the size changes by twice what the finger does.
-                    // The corner sticks to grid points: with the centre on one too, that is two
-                    // cells of size per step, and every edge lands on a grid line.
-                    fun snapped(size: Float, full: Int, steps: Int): Float {
-                        val twoCells = 2f * full / steps
-                        return (size / twoCells).roundToInt().coerceIn(1, steps / 2) * twoCells
-                    }
-                    val wide = snapped(startSize.width + 2 * dragged.x, screen.width, grid.width)
-                    val tall = snapped(startSize.height + 2 * dragged.y, screen.height, grid.height)
-                    onStretch(
-                        start.copy(
-                            column = latestElement.column,
-                            row = latestElement.row,
-                            stretchX = start.stretchX * wide / startSize.width,
-                            stretchY = start.stretchY * tall / startSize.height,
-                        ),
-                    )
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.size(20.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+/** How big a target the stretch dot, and any small element, gets. */
+private val HandleTouch = 48.dp
+
+/** Same placement rule as on the real screen: centred on the element's grid point, kept inside. */
+internal fun elementTopLeft(element: ClockElement, size: IntSize, canvas: IntSize, grid: IntSize) = IntOffset(
+    (canvas.width * element.column / grid.width - size.width / 2).coerceIn(0, maxOf(0, canvas.width - size.width)),
+    (canvas.height * element.row / grid.height - size.height / 2).coerceIn(0, maxOf(0, canvas.height - size.height)),
+)
+
+/** On the element's corner, but kept within reach when the element fills the preview. */
+private fun handleCentre(topLeft: IntOffset, size: IntSize, canvas: IntSize, touch: Float) = Offset(
+    (topLeft.x + size.width).toFloat().coerceAtMost(canvas.width - touch / 4),
+    (topLeft.y + size.height).toFloat().coerceAtMost(canvas.height - touch / 4),
+)
+
+/** The element's box, widened to a finger's size where it's smaller. */
+private fun touchArea(topLeft: IntOffset, size: IntSize, minimum: Float): Rect {
+    val extraX = maxOf(0f, minimum - size.width) / 2
+    val extraY = maxOf(0f, minimum - size.height) / 2
+    return Rect(topLeft.x - extraX, topLeft.y - extraY, topLeft.x + size.width + extraX, topLeft.y + size.height + extraY)
+}
+
+/** [start] moved by [moved] pixels, snapped to the nearest grid point. */
+internal fun dragged(start: ClockElement, moved: Offset, canvas: IntSize, grid: IntSize) = start.copy(
+    column = (start.column + moved.x / canvas.width * grid.width).roundToInt().coerceIn(0, grid.width),
+    row = (start.row + moved.y / canvas.height * grid.height).roundToInt().coerceIn(0, grid.height),
+)
+
+/** [start] with its dot pulled by [moved] pixels: wider and taller each on its own. Both edges move,
+ * so the size changes by twice that, in steps of two grid cells -- with the centre on a grid point,
+ * every edge then lands on a grid line. */
+internal fun stretched(start: ClockElement, startSize: IntSize, moved: Offset, canvas: IntSize, grid: IntSize): ClockElement {
+    fun factor(size: Int, change: Float, full: Int, steps: Int): Float {
+        // An axis the finger hasn't moved along stays exactly as it was.
+        val twoCells = 2f * full / steps
+        val wanted = size + 2 * change
+        if (abs(2 * change) < twoCells / 2 || size == 0) return 1f
+        return (wanted / twoCells).roundToInt().coerceIn(1, steps / 2) * twoCells / size
     }
+    return start.copy(
+        stretchX = start.stretchX * factor(startSize.width, moved.x, canvas.width, grid.width),
+        stretchY = start.stretchY * factor(startSize.height, moved.y, canvas.height, grid.height),
+    )
 }
 
 @Composable
