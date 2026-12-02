@@ -6,9 +6,12 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,10 +30,8 @@ import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.seky443.librething.R
 import io.github.seky443.librething.data.PanelSection
+import kotlinx.coroutines.launch
 
 /** What's open over the simple dashboard. */
 internal sealed interface DashboardSheet {
@@ -135,19 +137,21 @@ private fun PanelSheet(
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var selected by remember(sections) { mutableStateOf(sections.first()) }
+    // Starts over on the first tab when the set of tabs changes.
+    val pager = key(sections) { rememberPagerState { sections.size } }
+    val scope = rememberCoroutineScope()
     ListSheet(onDismiss) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
             SecondaryTabRow(
-                selectedTabIndex = sections.indexOf(selected),
+                selectedTabIndex = pager.currentPage.coerceAtMost(sections.lastIndex),
                 modifier = Modifier.weight(1f),
                 containerColor = Color.Transparent,
                 divider = {},
             ) {
-                sections.forEach { section ->
+                sections.forEachIndexed { index, section ->
                     Tab(
-                        selected = section == selected,
-                        onClick = { selected = section },
+                        selected = index == pager.currentPage,
+                        onClick = { scope.launch { pager.animateScrollToPage(index) } },
                         text = { Text(stringResource(section.labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     )
                 }
@@ -157,12 +161,15 @@ private fun PanelSheet(
             }
         }
         if (actions.isNotEmpty()) {
+            // At least as wide as the sheet, so the buttons spread out evenly; they scroll once
+            // they need more than that.
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 actions.forEach { action ->
                     AssistChip(
+                        modifier = Modifier.padding(horizontal = 4.dp),
                         onClick = action.run,
                         label = { Text(stringResource(action.labelRes)) },
                         leadingIcon = {
@@ -172,17 +179,28 @@ private fun PanelSheet(
                 }
             }
         }
-        when (selected) {
-            // "My playlists" stays inside search unless this panel gives it a tab of its own.
-            PanelSection.SEARCH -> SearchPanel(
-                viewModel,
-                catalog = true,
-                library = PanelSection.PLAYLISTS !in sections,
-                onDismiss = onDismiss,
-            )
-            PanelSection.QUEUE -> QueuePanel(viewModel, onDismiss = onDismiss)
-            PanelSection.PLAYLISTS -> SearchPanel(viewModel, catalog = false, library = true, onDismiss = onDismiss)
-            PanelSection.DEVICES -> DevicesPanel(viewModel, onDismiss = onDismiss)
+        // Swiping sideways moves between the tabs too.
+        HorizontalPager(
+            state = pager,
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.Top,
+            key = { sections[it] },
+        ) { page ->
+            // Fills the page, so a swipe beside a short list counts as well.
+            Column(Modifier.fillMaxSize()) {
+                when (sections[page]) {
+                    // "My playlists" stays inside search unless this panel gives it a tab of its own.
+                    PanelSection.SEARCH -> SearchPanel(
+                        viewModel,
+                        catalog = true,
+                        library = PanelSection.PLAYLISTS !in sections,
+                        onDismiss = onDismiss,
+                    )
+                    PanelSection.QUEUE -> QueuePanel(viewModel, onDismiss = onDismiss)
+                    PanelSection.PLAYLISTS -> SearchPanel(viewModel, catalog = false, library = true, onDismiss = onDismiss)
+                    PanelSection.DEVICES -> DevicesPanel(viewModel, onDismiss = onDismiss)
+                }
+            }
         }
     }
 }
