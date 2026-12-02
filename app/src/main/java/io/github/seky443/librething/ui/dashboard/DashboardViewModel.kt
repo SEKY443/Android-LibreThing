@@ -122,6 +122,9 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     val hideFakeSleepButtonEnabled: StateFlow<Boolean> = settingsRepository.appPreferences
         .map { it.hideFakeSleepButtonEnabled }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val hideDisconnectButtonEnabled: StateFlow<Boolean> = settingsRepository.appPreferences
+        .map { it.hideDisconnectButtonEnabled }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
     val hideQueueButtonEnabled: StateFlow<Boolean> = settingsRepository.appPreferences
         .map { it.hideQueueButtonEnabled }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
@@ -156,6 +159,12 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         .stateIn(viewModelScope, SharingStarted.Eagerly, 1f)
     val gestureTransitionShowConsoleEnabled: StateFlow<Boolean> = settingsRepository.appPreferences
         .map { it.gestureTransitionShowConsoleEnabled }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val skipButtonAnimationEnabled: StateFlow<Boolean> = settingsRepository.appPreferences
+        .map { it.skipButtonAnimationEnabled }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val previousAlwaysSkips: StateFlow<Boolean> = settingsRepository.appPreferences
+        .map { it.previousAlwaysSkips }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
     val gestureTransitionRoundedCoverEnabled: StateFlow<Boolean> = settingsRepository.appPreferences
         .map { it.gestureTransitionRoundedCoverEnabled }
@@ -331,6 +340,12 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     /** [onResult] runs on the main thread with whether Spotify accepted the move. */
     fun transferTo(deviceId: String, onResult: (Boolean) -> Unit) = viewModelScope.launch {
         onResult(withContext(Dispatchers.IO) { SpotifyConnectServiceState.transferTo(deviceId) })
+    }
+
+    /** Brings the playback of another device to this one. */
+    fun transferHere(onResult: (Boolean) -> Unit) {
+        val self = connectDevices.value?.devices?.firstOrNull { it.isSelf }
+        if (self == null) onResult(false) else transferTo(self.id, onResult)
     }
 
     /** [endpoint] is one of the daemon's simple transport commands: "pause", "resume",

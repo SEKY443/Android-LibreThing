@@ -71,6 +71,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -160,6 +161,9 @@ private const val COVER_TRANSITION_OFFSET_MAGNITUDE = 1.3f
 // spring physics (no bounce, dampingRatio 1) -- gives the shrink some resistance/weight under
 // the finger rather than pinning to it 1:1.
 private val CoverTransitionDragChaseSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 300f)
+
+/** Whether Previous will only rewind the track instead of leaving it, as the daemon decides. */
+internal fun previousOnlyRewinds(positionMs: Long, alwaysSkips: Boolean): Boolean = !alwaysSkips && positionMs > 3000
 
 /** Scale/slide for [MediaCard]'s swipe-to-skip cover transition -- graphicsLayer reads the
  * Animatables at draw time only, so the rest of the card doesn't recompose every animation
@@ -397,6 +401,7 @@ fun SimpleDashboardScreen(
     val landscapeLeftAlignTrackInfoEnabled by viewModel.landscapeLeftAlignTrackInfoEnabled.collectAsState()
     val hideConsoleButtonEnabled by viewModel.hideConsoleButtonEnabled.collectAsState()
     val hideFakeSleepButtonEnabled by viewModel.hideFakeSleepButtonEnabled.collectAsState()
+    val hideDisconnectButtonEnabled by viewModel.hideDisconnectButtonEnabled.collectAsState()
     val hideQueueButtonEnabled by viewModel.hideQueueButtonEnabled.collectAsState()
     val hideDevicesButtonEnabled by viewModel.hideDevicesButtonEnabled.collectAsState()
     val hideSearchButtonEnabled by viewModel.hideSearchButtonEnabled.collectAsState()
@@ -409,6 +414,8 @@ fun SimpleDashboardScreen(
     val gestureHapticIntensity by viewModel.gestureHapticIntensity.collectAsState()
     val gestureTransitionShowConsoleEnabled by viewModel.gestureTransitionShowConsoleEnabled.collectAsState()
     val gestureTransitionRoundedCoverEnabled by viewModel.gestureTransitionRoundedCoverEnabled.collectAsState()
+    val skipButtonAnimationEnabled by viewModel.skipButtonAnimationEnabled.collectAsState()
+    val previousAlwaysSkips by viewModel.previousAlwaysSkips.collectAsState()
     val gestureControlsFullScreenEnabled by viewModel.gestureControlsFullScreenEnabled.collectAsState()
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
@@ -498,7 +505,34 @@ fun SimpleDashboardScreen(
         if (iconRowHidden || hideFakeSleepButtonEnabled) {
             add(SheetAction(Icons.Filled.Bedtime, R.string.content_desc_fake_sleep, onFakeSleep))
         }
-        if (iconRowHidden) add(SheetAction(Icons.Filled.LinkOff, R.string.menu_stop_server, viewModel::toggleService))
+        if (iconRowHidden || hideDisconnectButtonEnabled) {
+            add(SheetAction(Icons.Filled.LinkOff, R.string.menu_stop_server, viewModel::toggleService))
+        }
+    }
+
+    // While another device's playback is shown, its name stands where the artists would be;
+    // holding it brings the playback here. Like the fake sleep gesture, that is only ever told
+    // as it becomes possible: once for each device shown, and not in the screensaver, where a
+    // long press belongs to the system.
+    val playHereHint = stringResource(R.string.toast_play_here_hint)
+    val inScreensaver = LocalInScreensaver.current
+    var hintedDeviceId by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(remote?.deviceId) {
+        val deviceId = remote?.deviceId
+        if (deviceId != null && deviceId != hintedDeviceId && !inScreensaver) {
+            Toast.makeText(context, playHereHint, Toast.LENGTH_SHORT).show()
+        }
+        hintedDeviceId = deviceId
+    }
+    val moveFailedHint = stringResource(R.string.devices_transfer_failed)
+    val onMovePlaybackHere: (() -> Unit)? = if (remote == null) {
+        null
+    } else {
+        {
+            viewModel.transferHere { ok ->
+                if (!ok) Toast.makeText(context, moveFailedHint, Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     // A long press on a dashboard button: the combined panel if anything is merged into it, else a
@@ -548,7 +582,7 @@ fun SimpleDashboardScreen(
     val coverTransitionScope = rememberCoroutineScope()
     val currentTrackUri by rememberUpdatedState(track?.uri)
 
-    fun triggerCoverSkipTransition(exitDirection: Float) {
+    fun triggerCoverSkipTransition(exitDirection: Float, shrinkFirst: Boolean = false) {
         coverTransitionJob?.cancel()
         coverTransitionJob = coverTransitionScope.launch {
             isCoverTransitioning = true
@@ -558,7 +592,12 @@ fun SimpleDashboardScreen(
             // instantly here rather than let the tail of that catch-up play out alongside the
             // slide-out below. A full-screen-gesture skip has no such chase (it commits straight
             // from the release), so this snap is a no-op there.
-            coverTransitionScale.snapTo(COVER_TRANSITION_EXIT_SCALE)
+            // A button press has had no drag to shrink the cover, so it does that first.
+            if (shrinkFirst) {
+                coverTransitionScale.animateTo(COVER_TRANSITION_EXIT_SCALE, tween(COVER_TRANSITION_SCALE_MS, easing = FastOutSlowInEasing))
+            } else {
+                coverTransitionScale.snapTo(COVER_TRANSITION_EXIT_SCALE)
+            }
             coverTransitionOffset.animateTo(exitDirection, tween(COVER_TRANSITION_SLIDE_MS, easing = FastOutSlowInEasing))
             // Bounded wait for the actual track change (a skip can be a no-op, e.g. at the end
             // of a non-repeating queue) -- past the timeout, just settle back as if nothing
@@ -573,6 +612,24 @@ fun SimpleDashboardScreen(
             coverTransitionScale.animateTo(1f, tween(COVER_TRANSITION_SCALE_MS, easing = FastOutSlowInEasing))
             isCoverTransitioning = false
         }
+    }
+
+    // The previous and next buttons can play the same transition -- not over the console, which
+    // has no cover to move.
+    val animateButtonSkips = skipButtonAnimationEnabled && hasTrack && !effectiveShowConsole
+    // Kept by the progress bar. Not state: only read when a button is pressed.
+    val shownPositionMs = remember { longArrayOf(0L) }
+    val onNextButton: () -> Unit = {
+        if (animateButtonSkips) triggerCoverSkipTransition(-COVER_TRANSITION_OFFSET_MAGNITUDE, shrinkFirst = true)
+        viewModel.next()
+    }
+    val onPreviousButton: () -> Unit = {
+        // Another device decides for itself, and rewinds as Spotify's clients do.
+        val rewinds = previousOnlyRewinds(shownPositionMs[0], alwaysSkips = previousAlwaysSkips && remote == null)
+        if (animateButtonSkips && !rewinds) {
+            triggerCoverSkipTransition(COVER_TRANSITION_OFFSET_MAGNITUDE, shrinkFirst = true)
+        }
+        viewModel.previous()
     }
 
     // Springs a live-shrunk (but not yet committed) cover back to full size -- reached both when
@@ -721,6 +778,7 @@ fun SimpleDashboardScreen(
                         onToggleConsole = onToggleConsole,
                         onFakeSleep = onFakeSleep,
                         onLongPressButton = onLongPressButton,
+                        onSubtitleLongPress = onMovePlaybackHere,
                         onOpenQueue = { openSheet = DashboardSheet.Queue },
                         onOpenDevices = { openSheet = DashboardSheet.Devices },
                         onOpenSearch = { openSheet = DashboardSheet.Search },
@@ -730,9 +788,10 @@ fun SimpleDashboardScreen(
                         },
                         onSettingsLongPress = { haptics.performHapticFeedback(HapticFeedbackType.VirtualKey); onOpenSettings() },
                         onSeek = viewModel::seek,
-                        onPrevious = viewModel::previous,
+                        onPosition = { shownPositionMs[0] = it },
+                        onPrevious = onPreviousButton,
                         onPlayPause = viewModel::playPause,
-                        onNext = viewModel::next,
+                        onNext = onNextButton,
                         onStartServer = viewModel::toggleService,
                         onVolumeChange = viewModel::setVolume,
                         pushControlsToBottom = false,
@@ -740,6 +799,7 @@ fun SimpleDashboardScreen(
                         isLandscape = true,
                         hideConsoleButtonEnabled = hideConsoleButtonEnabled,
                         hideFakeSleepButtonEnabled = hideFakeSleepButtonEnabled,
+                        hideDisconnectButtonEnabled = hideDisconnectButtonEnabled,
                         hideQueueButtonEnabled = hideQueueButtonEnabled || PanelSection.QUEUE in mergedPanelSections,
                         hideDevicesButtonEnabled = hideDevicesButtonEnabled || PanelSection.DEVICES in mergedPanelSections,
                         hideSearchButtonEnabled = hideSearchButtonEnabled || PanelSection.SEARCH in mergedPanelSections,
@@ -804,6 +864,7 @@ fun SimpleDashboardScreen(
                 onToggleConsole = onToggleConsole,
                 onFakeSleep = onFakeSleep,
                 onLongPressButton = onLongPressButton,
+                onSubtitleLongPress = onMovePlaybackHere,
                 onOpenQueue = { openSheet = DashboardSheet.Queue },
                 onOpenDevices = { openSheet = DashboardSheet.Devices },
                 onOpenSearch = { openSheet = DashboardSheet.Search },
@@ -813,13 +874,15 @@ fun SimpleDashboardScreen(
                 },
                 onSettingsLongPress = { haptics.performHapticFeedback(HapticFeedbackType.VirtualKey); onOpenSettings() },
                 onSeek = viewModel::seek,
-                onPrevious = viewModel::previous,
+                onPosition = { shownPositionMs[0] = it },
+                onPrevious = onPreviousButton,
                 onPlayPause = viewModel::playPause,
-                onNext = viewModel::next,
+                onNext = onNextButton,
                 onStartServer = viewModel::toggleService,
                 onVolumeChange = viewModel::setVolume,
                 hideConsoleButtonEnabled = hideConsoleButtonEnabled,
                 hideFakeSleepButtonEnabled = hideFakeSleepButtonEnabled,
+                hideDisconnectButtonEnabled = hideDisconnectButtonEnabled,
                 hideQueueButtonEnabled = hideQueueButtonEnabled || PanelSection.QUEUE in mergedPanelSections,
                 hideDevicesButtonEnabled = hideDevicesButtonEnabled || PanelSection.DEVICES in mergedPanelSections,
                 hideSearchButtonEnabled = hideSearchButtonEnabled || PanelSection.SEARCH in mergedPanelSections,
@@ -1334,12 +1397,14 @@ private fun ColumnScope.NowPlayingInfoAndControls(
     onToggleConsole: () -> Unit,
     onFakeSleep: () -> Unit,
     onLongPressButton: () -> Unit,
+    onSubtitleLongPress: (() -> Unit)? = null,
     onOpenQueue: () -> Unit,
     onOpenDevices: () -> Unit,
     onOpenSearch: () -> Unit,
     onSettingsTap: () -> Unit,
     onSettingsLongPress: () -> Unit,
     onSeek: (Long) -> Unit,
+    onPosition: (Long) -> Unit = {},
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
@@ -1350,6 +1415,7 @@ private fun ColumnScope.NowPlayingInfoAndControls(
     isLandscape: Boolean = false,
     hideConsoleButtonEnabled: Boolean = false,
     hideFakeSleepButtonEnabled: Boolean = false,
+    hideDisconnectButtonEnabled: Boolean = false,
     hideQueueButtonEnabled: Boolean = false,
     hideDevicesButtonEnabled: Boolean = false,
     hideSearchButtonEnabled: Boolean = false,
@@ -1373,7 +1439,17 @@ private fun ColumnScope.NowPlayingInfoAndControls(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 textAlign = if (leftAlignTrackInfo) TextAlign.Start else TextAlign.Center,
-                modifier = if (leftAlignTrackInfo) Modifier.fillMaxWidth() else Modifier,
+                modifier = (if (leftAlignTrackInfo) Modifier.fillMaxWidth() else Modifier).then(
+                    if (onSubtitleLongPress == null) {
+                        Modifier
+                    } else {
+                        Modifier.combinedClickable(
+                            onLongClickLabel = stringResource(R.string.action_play_here),
+                            onLongClick = onSubtitleLongPress,
+                            onClick = {},
+                        )
+                    },
+                ),
             )
         } else {
             // A plain "Error" title here, not the shared label() (which prefixes the raw
@@ -1423,6 +1499,7 @@ private fun ColumnScope.NowPlayingInfoAndControls(
             isPlaying = connectionState == ConnectionState.Playing,
             accentColor = playAccent,
             onSeek = onSeek,
+            onPosition = onPosition,
         )
     }
 
@@ -1509,15 +1586,17 @@ private fun ColumnScope.NowPlayingInfoAndControls(
                 }
             }
             // Gear while idle (tap goes straight to Settings); "link off" while running -- tap
-            // stops the server, long-press still always reaches Settings. Never individually
-            // hideable -- it's the only way back into Settings.
-            CornerIconButton(
-                icon = if (isServiceRunning) Icons.Filled.LinkOff else Icons.Filled.Settings,
-                contentDescription = stringResource(if (isServiceRunning) R.string.content_desc_stop_long_press_settings else R.string.content_desc_settings),
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                onClick = onSettingsTap,
-                onLongClick = onSettingsLongPress,
-            )
+            // stops the server, long-press still always reaches Settings. Only the "link off" can
+            // be hidden: the sheets opened by any other long press offer both of its actions.
+            if (!(isServiceRunning && hideDisconnectButtonEnabled)) {
+                CornerIconButton(
+                    icon = if (isServiceRunning) Icons.Filled.LinkOff else Icons.Filled.Settings,
+                    contentDescription = stringResource(if (isServiceRunning) R.string.content_desc_stop_long_press_settings else R.string.content_desc_settings),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    onClick = onSettingsTap,
+                    onLongClick = onSettingsLongPress,
+                )
+            }
         }
     }
 

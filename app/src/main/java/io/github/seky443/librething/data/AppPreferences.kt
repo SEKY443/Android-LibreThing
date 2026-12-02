@@ -24,6 +24,8 @@ data class AppPreferences(
     val autoSleepNapModeEnabled: Boolean = false,
     val hideConsoleButtonEnabled: Boolean = false,
     val hideFakeSleepButtonEnabled: Boolean = false,
+    /** No disconnect button while the server runs; stopping it moves to the long-press sheets. */
+    val hideDisconnectButtonEnabled: Boolean = false,
     val hideQueueButtonEnabled: Boolean = false,
     val hideDevicesButtonEnabled: Boolean = false,
     val hideSearchButtonEnabled: Boolean = false,
@@ -48,6 +50,8 @@ data class AppPreferences(
     val gestureHapticIntensity: Float = 1f,
     val gestureTransitionShowConsoleEnabled: Boolean = false,
     val gestureTransitionRoundedCoverEnabled: Boolean = true,
+    /** The previous and next buttons play the cover transition of a swipe. */
+    val skipButtonAnimationEnabled: Boolean = false,
     val gestureControlsFullScreenEnabled: Boolean = false,
     val oledPixelShiftEnabled: Boolean = false,
     val oledCheckerboardDimEnabled: Boolean = false,

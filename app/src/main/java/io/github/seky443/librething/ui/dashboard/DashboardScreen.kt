@@ -53,6 +53,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -370,6 +371,8 @@ internal fun PlaybackProgressBar(
     isPlaying: Boolean,
     accentColor: Color,
     onSeek: (Long) -> Unit,
+    /** Told where the playback has got to, as reckoned here between the reports. */
+    onPosition: (Long) -> Unit = {},
 ) {
     val durationMs = nowPlaying.durationMs.coerceAtLeast(1L)
 
@@ -404,6 +407,7 @@ internal fun PlaybackProgressBar(
         }
     }
     val tickedPositionMs = (baselinePositionMs + (nowMs - baselineAtMs)).coerceIn(0, durationMs)
+    SideEffect { onPosition(tickedPositionMs) }
 
     var dragPositionMs by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(tickedPositionMs) {

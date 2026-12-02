@@ -52,6 +52,7 @@ class SettingsRepository(private val context: Context) {
         val AUTO_SLEEP_NAP_MODE_ENABLED = booleanPreferencesKey("auto_sleep_nap_mode_enabled")
         val HIDE_CONSOLE_BUTTON_ENABLED = booleanPreferencesKey("hide_console_button_enabled")
         val HIDE_FAKE_SLEEP_BUTTON_ENABLED = booleanPreferencesKey("hide_fake_sleep_button_enabled")
+        val HIDE_DISCONNECT_BUTTON_ENABLED = booleanPreferencesKey("hide_disconnect_button_enabled")
         val HIDE_QUEUE_BUTTON_ENABLED = booleanPreferencesKey("hide_queue_button_enabled")
         val HIDE_DEVICES_BUTTON_ENABLED = booleanPreferencesKey("hide_devices_button_enabled")
         val HIDE_SEARCH_BUTTON_ENABLED = booleanPreferencesKey("hide_search_button_enabled")
@@ -70,6 +71,7 @@ class SettingsRepository(private val context: Context) {
         val GESTURE_HAPTIC_INTENSITY = floatPreferencesKey("gesture_haptic_intensity")
         val GESTURE_TRANSITION_SHOW_CONSOLE_ENABLED = booleanPreferencesKey("gesture_transition_show_console_enabled")
         val GESTURE_TRANSITION_ROUNDED_COVER_ENABLED = booleanPreferencesKey("gesture_transition_rounded_cover_enabled")
+        val SKIP_BUTTON_ANIMATION_ENABLED = booleanPreferencesKey("skip_button_animation_enabled")
         val GESTURE_CONTROLS_FULL_SCREEN_ENABLED = booleanPreferencesKey("gesture_controls_full_screen_enabled")
         val OLED_PIXEL_SHIFT_ENABLED = booleanPreferencesKey("oled_pixel_shift_enabled")
         val OLED_CHECKERBOARD_DIM_ENABLED = booleanPreferencesKey("oled_checkerboard_dim_enabled")
@@ -175,6 +177,7 @@ class SettingsRepository(private val context: Context) {
             autoSleepNapModeEnabled = prefs[Keys.AUTO_SLEEP_NAP_MODE_ENABLED] ?: defaults.autoSleepNapModeEnabled,
             hideConsoleButtonEnabled = prefs[Keys.HIDE_CONSOLE_BUTTON_ENABLED] ?: defaults.hideConsoleButtonEnabled,
             hideFakeSleepButtonEnabled = prefs[Keys.HIDE_FAKE_SLEEP_BUTTON_ENABLED] ?: defaults.hideFakeSleepButtonEnabled,
+            hideDisconnectButtonEnabled = prefs[Keys.HIDE_DISCONNECT_BUTTON_ENABLED] ?: defaults.hideDisconnectButtonEnabled,
             hideQueueButtonEnabled = prefs[Keys.HIDE_QUEUE_BUTTON_ENABLED] ?: defaults.hideQueueButtonEnabled,
             hideDevicesButtonEnabled = prefs[Keys.HIDE_DEVICES_BUTTON_ENABLED] ?: defaults.hideDevicesButtonEnabled,
             hideSearchButtonEnabled = prefs[Keys.HIDE_SEARCH_BUTTON_ENABLED] ?: defaults.hideSearchButtonEnabled,
@@ -193,6 +196,7 @@ class SettingsRepository(private val context: Context) {
             gestureHapticIntensity = prefs[Keys.GESTURE_HAPTIC_INTENSITY] ?: defaults.gestureHapticIntensity,
             gestureTransitionShowConsoleEnabled = prefs[Keys.GESTURE_TRANSITION_SHOW_CONSOLE_ENABLED] ?: defaults.gestureTransitionShowConsoleEnabled,
             gestureTransitionRoundedCoverEnabled = prefs[Keys.GESTURE_TRANSITION_ROUNDED_COVER_ENABLED] ?: defaults.gestureTransitionRoundedCoverEnabled,
+            skipButtonAnimationEnabled = prefs[Keys.SKIP_BUTTON_ANIMATION_ENABLED] ?: defaults.skipButtonAnimationEnabled,
             gestureControlsFullScreenEnabled = prefs[Keys.GESTURE_CONTROLS_FULL_SCREEN_ENABLED] ?: defaults.gestureControlsFullScreenEnabled,
             oledPixelShiftEnabled = prefs[Keys.OLED_PIXEL_SHIFT_ENABLED] ?: defaults.oledPixelShiftEnabled,
             oledCheckerboardDimEnabled = prefs[Keys.OLED_CHECKERBOARD_DIM_ENABLED] ?: defaults.oledCheckerboardDimEnabled,
@@ -271,6 +275,7 @@ class SettingsRepository(private val context: Context) {
                 autoSleepNapModeEnabled = prefs[Keys.AUTO_SLEEP_NAP_MODE_ENABLED] ?: AppPreferences().autoSleepNapModeEnabled,
                 hideConsoleButtonEnabled = prefs[Keys.HIDE_CONSOLE_BUTTON_ENABLED] ?: AppPreferences().hideConsoleButtonEnabled,
                 hideFakeSleepButtonEnabled = prefs[Keys.HIDE_FAKE_SLEEP_BUTTON_ENABLED] ?: AppPreferences().hideFakeSleepButtonEnabled,
+                hideDisconnectButtonEnabled = prefs[Keys.HIDE_DISCONNECT_BUTTON_ENABLED] ?: AppPreferences().hideDisconnectButtonEnabled,
                 hideQueueButtonEnabled = prefs[Keys.HIDE_QUEUE_BUTTON_ENABLED] ?: AppPreferences().hideQueueButtonEnabled,
                 hideDevicesButtonEnabled = prefs[Keys.HIDE_DEVICES_BUTTON_ENABLED] ?: AppPreferences().hideDevicesButtonEnabled,
                 hideSearchButtonEnabled = prefs[Keys.HIDE_SEARCH_BUTTON_ENABLED] ?: AppPreferences().hideSearchButtonEnabled,
@@ -289,6 +294,7 @@ class SettingsRepository(private val context: Context) {
                 gestureHapticIntensity = prefs[Keys.GESTURE_HAPTIC_INTENSITY] ?: AppPreferences().gestureHapticIntensity,
                 gestureTransitionShowConsoleEnabled = prefs[Keys.GESTURE_TRANSITION_SHOW_CONSOLE_ENABLED] ?: AppPreferences().gestureTransitionShowConsoleEnabled,
                 gestureTransitionRoundedCoverEnabled = prefs[Keys.GESTURE_TRANSITION_ROUNDED_COVER_ENABLED] ?: AppPreferences().gestureTransitionRoundedCoverEnabled,
+                skipButtonAnimationEnabled = prefs[Keys.SKIP_BUTTON_ANIMATION_ENABLED] ?: AppPreferences().skipButtonAnimationEnabled,
                 gestureControlsFullScreenEnabled = prefs[Keys.GESTURE_CONTROLS_FULL_SCREEN_ENABLED] ?: AppPreferences().gestureControlsFullScreenEnabled,
                 oledPixelShiftEnabled = prefs[Keys.OLED_PIXEL_SHIFT_ENABLED] ?: AppPreferences().oledPixelShiftEnabled,
                 oledCheckerboardDimEnabled = prefs[Keys.OLED_CHECKERBOARD_DIM_ENABLED] ?: AppPreferences().oledCheckerboardDimEnabled,
@@ -323,6 +329,7 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.AUTO_SLEEP_NAP_MODE_ENABLED] = updated.autoSleepNapModeEnabled
             prefs[Keys.HIDE_CONSOLE_BUTTON_ENABLED] = updated.hideConsoleButtonEnabled
             prefs[Keys.HIDE_FAKE_SLEEP_BUTTON_ENABLED] = updated.hideFakeSleepButtonEnabled
+            prefs[Keys.HIDE_DISCONNECT_BUTTON_ENABLED] = updated.hideDisconnectButtonEnabled
             prefs[Keys.HIDE_QUEUE_BUTTON_ENABLED] = updated.hideQueueButtonEnabled
             prefs[Keys.HIDE_DEVICES_BUTTON_ENABLED] = updated.hideDevicesButtonEnabled
             prefs[Keys.HIDE_SEARCH_BUTTON_ENABLED] = updated.hideSearchButtonEnabled
@@ -341,6 +348,7 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.GESTURE_HAPTIC_INTENSITY] = updated.gestureHapticIntensity
             prefs[Keys.GESTURE_TRANSITION_SHOW_CONSOLE_ENABLED] = updated.gestureTransitionShowConsoleEnabled
             prefs[Keys.GESTURE_TRANSITION_ROUNDED_COVER_ENABLED] = updated.gestureTransitionRoundedCoverEnabled
+            prefs[Keys.SKIP_BUTTON_ANIMATION_ENABLED] = updated.skipButtonAnimationEnabled
             prefs[Keys.GESTURE_CONTROLS_FULL_SCREEN_ENABLED] = updated.gestureControlsFullScreenEnabled
             prefs[Keys.OLED_PIXEL_SHIFT_ENABLED] = updated.oledPixelShiftEnabled
             prefs[Keys.OLED_CHECKERBOARD_DIM_ENABLED] = updated.oledCheckerboardDimEnabled

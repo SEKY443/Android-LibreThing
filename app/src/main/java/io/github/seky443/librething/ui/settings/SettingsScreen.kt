@@ -284,24 +284,35 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                                 rangeEndText = stringResource(R.string.settings_gesture_haptic_intensity_range_max),
                             )
                             SwitchRow(
-                                title = stringResource(R.string.settings_gesture_transition_show_console_title),
-                                subtitle = stringResource(R.string.settings_gesture_transition_show_console_subtitle),
-                                checked = appPrefs.gestureTransitionShowConsoleEnabled,
-                                onCheckedChange = { viewModel.updateAppPreferences { p -> p.copy(gestureTransitionShowConsoleEnabled = it) } },
-                            )
-                            SwitchRow(
-                                title = stringResource(R.string.settings_gesture_transition_rounded_cover_title),
-                                subtitle = stringResource(R.string.settings_gesture_transition_rounded_cover_subtitle),
-                                checked = appPrefs.gestureTransitionRoundedCoverEnabled,
-                                onCheckedChange = { viewModel.updateAppPreferences { p -> p.copy(gestureTransitionRoundedCoverEnabled = it) } },
-                            )
-                            SwitchRow(
                                 title = stringResource(R.string.settings_gesture_controls_full_screen_title),
                                 subtitle = stringResource(R.string.settings_gesture_controls_full_screen_subtitle),
                                 checked = appPrefs.gestureControlsFullScreenEnabled,
                                 onCheckedChange = { viewModel.updateAppPreferences { p -> p.copy(gestureControlsFullScreenEnabled = it) } },
                             )
                         }
+                    }
+                }
+                SwitchRow(
+                    title = stringResource(R.string.settings_skip_button_animation_title),
+                    subtitle = stringResource(R.string.settings_skip_button_animation_subtitle),
+                    checked = appPrefs.skipButtonAnimationEnabled,
+                    onCheckedChange = { viewModel.updateAppPreferences { p -> p.copy(skipButtonAnimationEnabled = it) } },
+                )
+                // How the cover transition looks, whichever of the two plays it.
+                AnimatedVisibility(visible = appPrefs.gestureControlsEnabled || appPrefs.skipButtonAnimationEnabled) {
+                    Column(modifier = Modifier.padding(start = 16.dp, bottom = SettingsRowPadding)) {
+                        SwitchRow(
+                            title = stringResource(R.string.settings_gesture_transition_show_console_title),
+                            subtitle = stringResource(R.string.settings_gesture_transition_show_console_subtitle),
+                            checked = appPrefs.gestureTransitionShowConsoleEnabled,
+                            onCheckedChange = { viewModel.updateAppPreferences { p -> p.copy(gestureTransitionShowConsoleEnabled = it) } },
+                        )
+                        SwitchRow(
+                            title = stringResource(R.string.settings_gesture_transition_rounded_cover_title),
+                            subtitle = stringResource(R.string.settings_gesture_transition_rounded_cover_subtitle),
+                            checked = appPrefs.gestureTransitionRoundedCoverEnabled,
+                            onCheckedChange = { viewModel.updateAppPreferences { p -> p.copy(gestureTransitionRoundedCoverEnabled = it) } },
+                        )
                     }
                 }
                 SectionLabel(stringResource(R.string.settings_section_fake_sleep))

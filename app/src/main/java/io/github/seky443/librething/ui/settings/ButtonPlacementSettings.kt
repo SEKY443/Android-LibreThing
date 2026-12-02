@@ -69,6 +69,14 @@ internal fun ButtonPlacementSettings(prefs: AppPreferences, update: ((AppPrefere
         onSelected = { choice -> update { it.copy(hideFakeSleepButtonEnabled = choice == ButtonPlacement.HIDDEN) } },
     )
 
+    ChoiceRow(
+        label = R.string.button_disconnect,
+        options = shownOrHidden,
+        selected = placement(prefs.hideDisconnectButtonEnabled),
+        optionLabel = { it.labelRes },
+        onSelected = { choice -> update { it.copy(hideDisconnectButtonEnabled = choice == ButtonPlacement.HIDDEN) } },
+    )
+
     sectionRow(PanelSection.PLAYLISTS, listOf(ButtonPlacement.SHOWN, ButtonPlacement.PANEL))
 }
 

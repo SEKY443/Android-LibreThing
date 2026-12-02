@@ -107,6 +107,8 @@
     <string name="settings_gesture_haptic_intensity_value_format">%1$.0f%%</string>
     <string name="settings_gesture_haptic_intensity_range_min">Off</string>
     <string name="settings_gesture_haptic_intensity_range_max">400%</string>
+    <string name="settings_skip_button_animation_title">Animate the skip buttons</string>
+    <string name="settings_skip_button_animation_subtitle">Previous and next move the cover as a swipe does</string>
     <string name="settings_gesture_transition_show_console_title">Show console during transition</string>
     <string name="settings_gesture_transition_show_console_subtitle">Peeks recent log lines behind the cover as it shrinks, instead of plain black</string>
     <string name="settings_gesture_transition_rounded_cover_title">Round the cover while it shrinks</string>
@@ -298,6 +300,8 @@
     <string name="devices_paused">Paused</string>
     <string name="devices_offline">Offline</string>
     <string name="devices_transfer_failed">Couldn\'t move playback to that device</string>
+    <string name="action_play_here">Play on this device</string>
+    <string name="toast_play_here_hint">Long-press the device name to play here</string>
     <string name="devices_command_failed">That device didn\'t accept the command</string>
     <string name="devices_volume_label">Volume</string>
     <string name="content_desc_device_previous">Previous track on that device</string>
@@ -393,4 +397,5 @@
     <string name="placement_in_search">In search</string>
     <string name="button_console">Console</string>
     <string name="button_fake_sleep">Fake sleep</string>
+    <string name="button_disconnect">Disconnect</string>
 </resources>
