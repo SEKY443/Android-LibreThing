@@ -169,6 +169,7 @@ object GoLibrespotConfigWriter {
             appendLine("disable_autoplay: ${config.disableAutoplay}")
             appendLine("optimistic_playback_replies: ${config.optimisticPlaybackReplies}")
             appendLine("device_is_group: ${config.deviceIsGroup}")
+            appendLine("hide_when_idle: ${config.hideWhenIdle}")
             appendLine()
             appendLine("zeroconf_enabled: ${config.zeroconfEnabled}")
             appendLine("zeroconf_port: ${config.zeroconfPort}")

@@ -1,6 +1,8 @@
 <resources>
     <string name="app_name">Librething</string>
     <string name="notification_channel_name">Librething service</string>
+    <string name="notification_channel_quiet_name">Librething service (quiet)</string>
+    <string name="notification_channel_quiet_description">The same status, kept out of sight: no status bar icon, nothing on the lock screen and no media controls</string>
     <string name="notification_channel_description">Shows the running status and now-playing track for the Spotify Connect receiver</string>
 
     <string name="status_idle">Idle</string>
@@ -170,6 +172,10 @@
 
     <!-- SettingsScreen.kt: App behavior section -->
     <string name="settings_keep_screen_on_title">Keep screen always on</string>
+    <string name="settings_screensaver_only_title">Screensaver-only mode</string>
+    <string name="settings_screensaver_only_subtitle">The server stays off. It starts as a controller only when the screensaver starts and stops when it ends: not listed as a speaker, no notification. Start the server yourself to use this device as a speaker</string>
+    <string name="settings_quiet_notification_title">Keep the notification out of sight</string>
+    <string name="settings_quiet_notification_subtitle">No status bar icon, lock screen entry or media controls. Android still needs one notification while the server runs; it stays in the silent section of the notification shade</string>
     <string name="settings_hold_wake_lock_title">Hold wake lock while running</string>
     <string name="settings_hold_wake_lock_subtitle">Prevents the CPU sleeping so playback doesn\'t stutter in the background</string>
     <string name="settings_autostart_boot_title">Autostart on boot</string>

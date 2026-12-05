@@ -88,6 +88,16 @@ object SpotifyConnectServiceState {
         _deviceAuthPrompt.value = prompt
     }
 
+    private val _controllerOnly = MutableStateFlow(false)
+
+    /** The running (or starting) server is only a controller: hidden from other apps' device
+     * lists and without a visible notification, started for the screensaver. */
+    val controllerOnly: StateFlow<Boolean> = _controllerOnly.asStateFlow()
+
+    internal fun setControllerOnly(value: Boolean) {
+        _controllerOnly.value = value
+    }
+
     private val _isServiceRunning = MutableStateFlow(false)
     val isServiceRunning: StateFlow<Boolean> = _isServiceRunning.asStateFlow()
 
@@ -97,6 +107,7 @@ object SpotifyConnectServiceState {
         apiClient = client
         _isServiceRunning.value = client != null
         if (client == null) {
+            _controllerOnly.value = false
             _connectionState.value = ConnectionState.Idle
             _nowPlaying.value = null
             _deviceAuthPrompt.value = null
@@ -142,17 +153,6 @@ object SpotifyConnectServiceState {
 
     fun playPause() = apiClient?.playPause()
     fun resume() = apiClient?.resume()
-    fun pause() = apiClient?.pause()
-    fun next() = apiClient?.next()
-    fun skipTo(uri: String) = apiClient?.skipTo(uri)
-    /** Whether Previous may rewind a track that's played for a few seconds instead of always going
-     * back a track; kept in sync with the "Previous always skips back" setting by the service. */
-    @Volatile internal var previousAllowsSeeking = true
-
-    fun previous() = apiClient?.previous(allowSeeking = previousAllowsSeeking)
-    /** Sets the daemon's volume (0..[VolumeMath.REMOTE_STEPS]); true when it was accepted. */
-    fun setVolumeCommand(value: Int): Boolean = apiClient?.setVolume(value) ?: false
-
 
     /** Play from outside the app (a speaker's or headset's button): when the session sits on another
      * device the daemon has nothing to resume, so move it here and start playing; else resume. */
@@ -177,6 +177,17 @@ object SpotifyConnectServiceState {
         appendLog(LogEntry(LogLevel.INFO, "Play button: moving the session here ${if (moved) "worked" else "failed"}"))
         return moved
     }
+    fun pause() = apiClient?.pause()
+    fun next() = apiClient?.next()
+    fun skipTo(uri: String) = apiClient?.skipTo(uri)
+    /** Whether Previous may rewind a track that's played for a few seconds instead of always going
+     * back a track; kept in sync with the "Previous always skips back" setting by the service. */
+    @Volatile internal var previousAllowsSeeking = true
+
+    fun previous() = apiClient?.previous(allowSeeking = previousAllowsSeeking)
+    /** Sets the daemon's volume (0..[VolumeMath.REMOTE_STEPS]); true when it was accepted. */
+    fun setVolumeCommand(value: Int): Boolean = apiClient?.setVolume(value) ?: false
+
     fun seek(positionMs: Long) = apiClient?.seek(positionMs)
 
     // Blocking like the rest of these -- call off the main thread.

@@ -591,6 +591,18 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                     onCheckedChange = { viewModel.updateAppPreferences { p -> p.copy(holdWakeLock = it) } },
                 )
                 SwitchRow(
+                    title = stringResource(R.string.settings_screensaver_only_title),
+                    subtitle = stringResource(R.string.settings_screensaver_only_subtitle),
+                    checked = appPrefs.screensaverOnlyModeEnabled,
+                    onCheckedChange = { viewModel.updateAppPreferences { p -> p.copy(screensaverOnlyModeEnabled = it) } },
+                )
+                SwitchRow(
+                    title = stringResource(R.string.settings_quiet_notification_title),
+                    subtitle = stringResource(R.string.settings_quiet_notification_subtitle),
+                    checked = appPrefs.quietNotificationEnabled,
+                    onCheckedChange = { viewModel.updateAppPreferences { p -> p.copy(quietNotificationEnabled = it) } },
+                )
+                SwitchRow(
                     title = stringResource(R.string.settings_autostart_boot_title),
                     checked = appPrefs.autostartOnBoot,
                     onCheckedChange = { viewModel.updateAppPreferences { p -> p.copy(autostartOnBoot = it) } },

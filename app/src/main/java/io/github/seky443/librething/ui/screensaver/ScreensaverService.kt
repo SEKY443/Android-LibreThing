@@ -25,6 +25,7 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.lifecycle.viewmodel.CreationExtras
@@ -35,6 +36,10 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import io.github.seky443.librething.GoLibrespotApplication
 import io.github.seky443.librething.MainActivity
+import io.github.seky443.librething.service.SpotifyConnectService
+import io.github.seky443.librething.service.SpotifyConnectServiceState
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import io.github.seky443.librething.ui.dashboard.DashboardViewModel
 
 /**
@@ -130,17 +135,41 @@ class ScreensaverService :
         return super.dispatchKeyEvent(event)
     }
 
+    // Whether this dream is what started the server, and so what stops it again.
+    private var startedServer = false
+
     override fun onDreamingStarted() {
         super.onDreamingStarted()
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
+        lifecycleScope.launch {
+            val repository = (application as GoLibrespotApplication).settingsRepository
+            val screensaverOnly = repository.appPreferences.first().screensaverOnlyModeEnabled
+            if (screensaverOnly && !SpotifyConnectServiceState.isServiceRunning.value) {
+                startedServer = try {
+                    SpotifyConnectService.start(applicationContext, controllerOnly = true)
+                    true
+                } catch (e: IllegalStateException) {
+                    // Android may refuse a foreground service from here; the screensaver just has no player then.
+                    false
+                }
+            }
+        }
     }
 
     override fun onDreamingStopped() {
         lifecycleRegistry.currentState = Lifecycle.State.CREATED
+        stopServerIfStarted()
         super.onDreamingStopped()
     }
 
+    private fun stopServerIfStarted() {
+        if (!startedServer) return
+        startedServer = false
+        SpotifyConnectService.stop(applicationContext)
+    }
+
     override fun onDestroy() {
+        stopServerIfStarted()
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
         viewModelStore.clear()
         super.onDestroy()

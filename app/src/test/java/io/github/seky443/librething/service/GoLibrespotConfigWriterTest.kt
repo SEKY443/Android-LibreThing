@@ -126,6 +126,12 @@ class GoLibrespotConfigWriterTest {
     }
 
     @Test
+    fun `hide_when_idle follows the setting`() {
+        assertTrue(render(GoLibrespotConfig()).contains("hide_when_idle: false"))
+        assertTrue(render(GoLibrespotConfig(hideWhenIdle = true)).contains("hide_when_idle: true"))
+    }
+
+    @Test
     fun `device_is_group follows the setting`() {
         assertTrue(render(GoLibrespotConfig()).contains("device_is_group: false"))
         assertTrue(render(GoLibrespotConfig(deviceIsGroup = true)).contains("device_is_group: true"))

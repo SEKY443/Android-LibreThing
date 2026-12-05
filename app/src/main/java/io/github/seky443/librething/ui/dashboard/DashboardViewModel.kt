@@ -102,16 +102,21 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     val mergedPanelSections: StateFlow<Set<PanelSection>> = settingsRepository.appPreferences
         .map { it.mergedPanelSections }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
-    val remoteNowPlayingEnabled: StateFlow<Boolean> = settingsRepository.appPreferences
-        .map { it.remoteNowPlayingEnabled }
+    // A controller-only server (the screensaver's) has nothing but the other devices to show.
+    val remoteNowPlayingEnabled: StateFlow<Boolean> = combine(
+        settingsRepository.appPreferences.map { it.remoteNowPlayingEnabled },
+        SpotifyConnectServiceState.controllerOnly,
+    ) { enabled, controllerOnly -> enabled || controllerOnly }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
     /** Non-null while the simple dashboard stands in as the remote of another device. */
     val remotePlayback: StateFlow<RemotePlayback?> = combine(
         SpotifyConnectServiceState.connectDevices,
         SpotifyConnectServiceState.connectionState,
         settingsRepository.appPreferences,
-    ) { cluster, state, prefs ->
-        if (prefs.remoteNowPlayingEnabled && !prefs.nerdModeEnabled) remotePlaybackOf(cluster, state) else null
+        SpotifyConnectServiceState.controllerOnly,
+    ) { cluster, state, prefs, controllerOnly ->
+        // A controller-only server has nothing of its own to show.
+        if ((prefs.remoteNowPlayingEnabled || controllerOnly) && !prefs.nerdModeEnabled) remotePlaybackOf(cluster, state) else null
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val symmetricDisplayMode: StateFlow<SymmetricDisplayMode?> = settingsRepository.appPreferences
         .map { it.activeSymmetricDisplayMode }
@@ -362,7 +367,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
      * overlay would sit underneath it. */
     var screensaverSleep: (() -> Unit)? = null
 
-    /** Shows the black-screen overlay if permitted, otherwise sends the user to grant it. */
+    /** Covers the screen with the black fake-sleep screen. */
     fun fakeSleep() {
         screensaverSleep?.let {
             it()

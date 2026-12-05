@@ -8,6 +8,9 @@ import io.github.seky443.librething.util.AmbientDarkness
 data class AppPreferences(
     val keepScreenOn: Boolean = false,
     val holdWakeLock: Boolean = true,
+    val quietNotificationEnabled: Boolean = false,
+    /** The server stays off; the screensaver starts it as a controller only, and stops it again. */
+    val screensaverOnlyModeEnabled: Boolean = false,
     val autostartOnBoot: Boolean = false,
     val volumeSliderEnabled: Boolean = true,
     val volumeSliderLandscapeOnly: Boolean = true,

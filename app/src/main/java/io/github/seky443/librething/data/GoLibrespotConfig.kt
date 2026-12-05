@@ -66,6 +66,9 @@ data class GoLibrespotConfig(
     val optimisticPlaybackReplies: Boolean = false,
     /** Shows this device as a speaker group in Spotify's device picker (`device_is_group`). */
     val deviceIsGroup: Boolean = false,
+    /** Other apps' device pickers don't list this device until the session is moved here
+     * (`hide_when_idle`). Not a stored setting: the screensaver-only mode sets it for the run it starts. */
+    val hideWhenIdle: Boolean = false,
     /** Accesspoint ports to try first, in order (`accesspoint_ports`); empty keeps the daemon's
      * default order. Kept as parsed numbers -- see [parsePorts] for what's accepted. */
     val accesspointPorts: List<Int> = emptyList(),

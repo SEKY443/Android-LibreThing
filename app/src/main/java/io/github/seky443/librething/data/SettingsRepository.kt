@@ -37,6 +37,8 @@ class SettingsRepository(private val context: Context) {
 
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val HOLD_WAKE_LOCK = booleanPreferencesKey("hold_wake_lock")
+        val QUIET_NOTIFICATION_ENABLED = booleanPreferencesKey("quiet_notification_enabled")
+        val SCREENSAVER_ONLY_MODE_ENABLED = booleanPreferencesKey("screensaver_only_mode_enabled")
         val AUTOSTART_ON_BOOT = booleanPreferencesKey("autostart_on_boot")
         val VOLUME_SLIDER_ENABLED = booleanPreferencesKey("volume_slider_enabled")
         val VOLUME_SLIDER_LANDSCAPE_ONLY = booleanPreferencesKey("volume_slider_landscape_only")
@@ -162,6 +164,8 @@ class SettingsRepository(private val context: Context) {
         AppPreferences(
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: defaults.keepScreenOn,
             holdWakeLock = prefs[Keys.HOLD_WAKE_LOCK] ?: defaults.holdWakeLock,
+            quietNotificationEnabled = prefs[Keys.QUIET_NOTIFICATION_ENABLED] ?: defaults.quietNotificationEnabled,
+            screensaverOnlyModeEnabled = prefs[Keys.SCREENSAVER_ONLY_MODE_ENABLED] ?: defaults.screensaverOnlyModeEnabled,
             autostartOnBoot = prefs[Keys.AUTOSTART_ON_BOOT] ?: defaults.autostartOnBoot,
             volumeSliderEnabled = prefs[Keys.VOLUME_SLIDER_ENABLED] ?: defaults.volumeSliderEnabled,
             volumeSliderLandscapeOnly = prefs[Keys.VOLUME_SLIDER_LANDSCAPE_ONLY] ?: defaults.volumeSliderLandscapeOnly,
@@ -260,6 +264,8 @@ class SettingsRepository(private val context: Context) {
             val existing = AppPreferences(
                 keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: AppPreferences().keepScreenOn,
                 holdWakeLock = prefs[Keys.HOLD_WAKE_LOCK] ?: AppPreferences().holdWakeLock,
+                quietNotificationEnabled = prefs[Keys.QUIET_NOTIFICATION_ENABLED] ?: AppPreferences().quietNotificationEnabled,
+                screensaverOnlyModeEnabled = prefs[Keys.SCREENSAVER_ONLY_MODE_ENABLED] ?: AppPreferences().screensaverOnlyModeEnabled,
                 autostartOnBoot = prefs[Keys.AUTOSTART_ON_BOOT] ?: AppPreferences().autostartOnBoot,
                 volumeSliderEnabled = prefs[Keys.VOLUME_SLIDER_ENABLED] ?: AppPreferences().volumeSliderEnabled,
                 volumeSliderLandscapeOnly = prefs[Keys.VOLUME_SLIDER_LANDSCAPE_ONLY] ?: AppPreferences().volumeSliderLandscapeOnly,
@@ -314,6 +320,8 @@ class SettingsRepository(private val context: Context) {
             val updated = transform(existing)
             prefs[Keys.KEEP_SCREEN_ON] = updated.keepScreenOn
             prefs[Keys.HOLD_WAKE_LOCK] = updated.holdWakeLock
+            prefs[Keys.QUIET_NOTIFICATION_ENABLED] = updated.quietNotificationEnabled
+            prefs[Keys.SCREENSAVER_ONLY_MODE_ENABLED] = updated.screensaverOnlyModeEnabled
             prefs[Keys.AUTOSTART_ON_BOOT] = updated.autostartOnBoot
             prefs[Keys.VOLUME_SLIDER_ENABLED] = updated.volumeSliderEnabled
             prefs[Keys.VOLUME_SLIDER_LANDSCAPE_ONLY] = updated.volumeSliderLandscapeOnly
