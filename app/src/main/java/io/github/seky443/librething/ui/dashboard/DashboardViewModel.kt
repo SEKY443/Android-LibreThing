@@ -368,17 +368,11 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             it()
             return
         }
-        val context = getApplication<Application>()
-        if (BlackScreenOverlayController.canShow(context)) {
-            BlackScreenOverlayController.show(
-                context,
-                wakeOnSingleTap = fakeSleepSingleTapWakeEnabled.value,
-                gestureControlsEnabled = gestureControlsEnabled.value,
-                gestureHapticIntensity = gestureHapticIntensity.value,
-            )
-        } else {
-            BlackScreenOverlayController.requestPermission(context)
-        }
+        BlackScreenOverlayController.show(
+            wakeOnSingleTap = fakeSleepSingleTapWakeEnabled.value,
+            gestureControlsEnabled = gestureControlsEnabled.value,
+            gestureHapticIntensity = gestureHapticIntensity.value,
+        )
     }
 
     private companion object {

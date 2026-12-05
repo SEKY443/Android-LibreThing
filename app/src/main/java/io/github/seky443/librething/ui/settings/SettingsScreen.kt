@@ -60,7 +60,6 @@ import io.github.seky443.librething.data.DeviceType
 import io.github.seky443.librething.data.GoLibrespotConfig
 import io.github.seky443.librething.data.SymmetricDisplayMode
 import io.github.seky443.librething.data.ThemeMode
-import io.github.seky443.librething.ui.dashboard.BlackScreenOverlayController
 import io.github.seky443.librething.ui.dashboard.ScrollButtonsBox
 import io.github.seky443.librething.ui.screensaver.ScreensaverService
 import io.github.seky443.librething.util.AmbientDarkness
@@ -80,12 +79,10 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
     val config by viewModel.goLibrespotConfig.collectAsState()
     val appPrefs by viewModel.appPreferences.collectAsState()
     val isBatteryExempt by viewModel.isBatteryOptimizationExempt.collectAsState()
-    val isOverlayPermissionGranted by viewModel.isOverlayPermissionGranted.collectAsState()
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
         viewModel.refreshBatteryOptimizationStatus()
-        viewModel.refreshOverlayPermissionStatus()
     }
 
     val scrollState = rememberScrollState()
@@ -346,33 +343,6 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                             checked = appPrefs.autoSleepNapModeEnabled,
                             onCheckedChange = { viewModel.updateAppPreferences { p -> p.copy(autoSleepNapModeEnabled = it) } },
                         )
-                    }
-                }
-                Column(modifier = Modifier.padding(vertical = SettingsRowPadding)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(
-                            if (isOverlayPermissionGranted) Icons.Filled.CheckCircle else Icons.Filled.Layers,
-                            contentDescription = null,
-                        )
-                        Column {
-                            Text(stringResource(R.string.settings_overlay_permission_label), style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                stringResource(
-                                    if (isOverlayPermissionGranted) R.string.settings_overlay_permission_granted_subtitle
-                                    else R.string.settings_overlay_permission_not_granted_subtitle,
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    AnimatedVisibility(visible = !isOverlayPermissionGranted) {
-                        OutlinedButton(
-                            onClick = { BlackScreenOverlayController.requestPermission(context) },
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        ) {
-                            Text(stringResource(R.string.settings_grant_overlay_permission_button))
-                        }
                     }
                 }
                 SectionLabel(stringResource(R.string.settings_section_oled_protection))

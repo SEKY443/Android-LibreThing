@@ -147,8 +147,8 @@ Settings are grouped into categories that open on tap.
 ### Screen, clock and screensaver
 
 - **Fake sleep** — tap the moon icon (or turn on **Auto sleep when idle**) to blank the screen while
-  keeping the music going; tap the screen again to wake it back up. It needs the "Display over
-  other apps" permission, which you can grant in **Settings → Gestures and screen**.
+  keeping the music going; tap the screen again to wake it back up. It covers the app's own screen,
+  so it needs no extra permission, and it doesn't cover other apps.
 - **Clock** — in **Settings → Clock**, switch it on for the black screen and tap
   **Customize clock** to arrange it. A font you pick there is downloaded from Google Fonts (so
   Google sees that request) and kept on the device.

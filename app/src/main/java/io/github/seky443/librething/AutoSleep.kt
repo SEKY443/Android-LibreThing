@@ -30,7 +30,7 @@ private fun AppPreferences.autoSleepSettings() = AutoSleepSettings(
 )
 
 /**
- * "Auto sleep when idle", for whatever can blank its screen: the app (a black overlay) and the
+ * "Auto sleep when idle", for whatever can blank its screen: the app (a black cover) and the
  * screensaver. Watches actual playback state until cancelled, in one of two modes:
  * - Normal (nap mode off): stays awake continuously the whole time something's playing, sleeping
  *   only once genuinely idle (not Playing) for the delay. Any resume wakes it, and so does pausing

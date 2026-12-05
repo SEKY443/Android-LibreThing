@@ -61,6 +61,11 @@ class MainActivity : ComponentActivity() {
         return super.onKeyDown(keyCode, event)
     }
 
+    override fun onDestroy() {
+        BlackScreenOverlayController.detach(this)
+        super.onDestroy()
+    }
+
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
         if (suppressSystemVolumePanel && (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) {
             return true
@@ -70,6 +75,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        BlackScreenOverlayController.attach(this)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -88,7 +94,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Auto sleep when idle (see [runAutoSleep]), blanking with the black overlay.
+        // Auto sleep when idle (see [runAutoSleep]), blanking with the black cover.
         // UserInteraction is how actually using the app defers it.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -97,15 +103,12 @@ class MainActivity : ComponentActivity() {
                     interactions = UserInteraction.lastAtMillis,
                     isAsleep = { BlackScreenOverlayController.isShowing },
                     sleep = { settings ->
-                        if (BlackScreenOverlayController.canShow(this@MainActivity)) {
-                            BlackScreenOverlayController.show(
-                                this@MainActivity,
-                                animate = true,
-                                wakeOnSingleTap = settings.singleTapWakeEnabled,
-                                gestureControlsEnabled = settings.gestureControlsEnabled,
-                                gestureHapticIntensity = settings.gestureHapticIntensity,
-                            )
-                        }
+                        BlackScreenOverlayController.show(
+                            animate = true,
+                            wakeOnSingleTap = settings.singleTapWakeEnabled,
+                            gestureControlsEnabled = settings.gestureControlsEnabled,
+                            gestureHapticIntensity = settings.gestureHapticIntensity,
+                        )
                     },
                     wake = { BlackScreenOverlayController.hide(animate = true) },
                 )
