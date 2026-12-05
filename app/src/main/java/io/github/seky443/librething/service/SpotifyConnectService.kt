@@ -11,10 +11,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Looper
 import android.os.PowerManager
+import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaStyleNotificationHelper
 import io.github.seky443.librething.MainActivity
@@ -146,6 +149,25 @@ class SpotifyConnectService : LifecycleService() {
         }
         return START_STICKY
     }
+            .setCallback(object : MediaSession.Callback {
+                // The Play/Pause keys of a speaker or headset, only (the screen and notification
+                // buttons don't come through here). While nothing plays here they move the session
+                // to this device and start it: a speaker's toggle sends Pause when it still thinks
+                // the music is on, which a silent device has nothing to pause for anyway.
+                @androidx.annotation.OptIn(UnstableApi::class)
+                override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean {
+                    val key = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java) ?: return false
+                    val pause = key.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE
+                    val play = key.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY || key.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                    if (!(pause || play) || SpotifyConnectServiceState.connectionState.value == ConnectionState.Playing) return false
+                    if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) {
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            if (pause) SpotifyConnectServiceState.takeOverIfElsewhere() else SpotifyConnectServiceState.resumeOrTakeOver()
+                        }
+                    }
+                    return true
+                }
+            })
 
     private fun launchDaemon() {
         lifecycleScope.launch(Dispatchers.IO) {

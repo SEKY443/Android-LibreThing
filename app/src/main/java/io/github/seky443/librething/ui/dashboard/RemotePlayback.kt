@@ -26,3 +26,12 @@ internal fun remotePlaybackOf(cluster: ConnectDevices?, localState: ConnectionSt
     val playing = cluster.nowPlaying?.takeIf { it.trackUri.isNotEmpty() } ?: return null
     return RemotePlayback(device.id, playing.toTrackInfo(subtitle = device.name), cluster.isPlaying, device.volume)
 }
+
+/** The id of this device in [cluster] when pressing Play should bring the session here (a speaker's
+ * own Play button), else null. That is whenever this device isn't playing and doesn't hold the
+ * session: another device may be playing it, have it paused, or have let it go idle. */
+internal fun takeOverTargetId(cluster: ConnectDevices?, localState: ConnectionState): String? {
+    if (cluster == null || localState == ConnectionState.Playing) return null
+    val self = cluster.devices.firstOrNull { it.isSelf } ?: return null
+    return self.id.takeIf { it != cluster.activeDeviceId }
+}

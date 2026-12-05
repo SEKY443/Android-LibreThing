@@ -42,6 +42,35 @@ class RemotePlaybackTest {
     }
 
     @Test
+    fun `play from a speaker button takes the session over from another device`() {
+        val self = speaker.copy(id = "me", isSelf = true, isActive = false)
+        val both = cluster.copy(devices = listOf(speaker, self))
+
+        assertEquals("me", takeOverTargetId(both, ConnectionState.Discoverable))
+        assertEquals("me", takeOverTargetId(both.copy(isPlaying = false), ConnectionState.Paused))
+    }
+
+    @Test
+    fun `play takes the session over even when the other device has paused or let it go`() {
+        val self = speaker.copy(id = "me", isSelf = true, isActive = false)
+        val both = cluster.copy(devices = listOf(speaker, self))
+
+        assertEquals("me", takeOverTargetId(both.copy(nowPlaying = null, isPlaying = false), ConnectionState.Discoverable))
+        assertEquals("me", takeOverTargetId(both.copy(activeDeviceId = ""), ConnectionState.Discoverable))
+    }
+
+    @Test
+    fun `play just resumes when this device holds the session or nobody does`() {
+        val self = speaker.copy(id = "me", isSelf = true, isActive = false)
+        val both = cluster.copy(devices = listOf(speaker, self))
+
+        assertNull(takeOverTargetId(both, ConnectionState.Playing))
+        assertNull(takeOverTargetId(both.copy(activeDeviceId = "me"), ConnectionState.Paused))
+        assertNull(takeOverTargetId(null, ConnectionState.Discoverable))
+        assertNull(takeOverTargetId(cluster, ConnectionState.Discoverable)) // this device not listed yet
+    }
+
+    @Test
     fun `the screensaver swaps search for the playlists`() {
         assertEquals(
             listOf(PanelSection.PLAYLISTS, PanelSection.DEVICES),

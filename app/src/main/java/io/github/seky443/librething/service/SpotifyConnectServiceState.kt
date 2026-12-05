@@ -8,7 +8,9 @@ import io.github.seky443.librething.service.model.PlayQueue
 import io.github.seky443.librething.service.model.SearchOutcome
 import io.github.seky443.librething.service.model.DeviceAuthPrompt
 import io.github.seky443.librething.service.model.LogEntry
+import io.github.seky443.librething.service.model.LogLevel
 import io.github.seky443.librething.service.model.TrackInfo
+import io.github.seky443.librething.ui.dashboard.takeOverTargetId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -151,6 +153,30 @@ object SpotifyConnectServiceState {
     /** Sets the daemon's volume (0..[VolumeMath.REMOTE_STEPS]); true when it was accepted. */
     fun setVolumeCommand(value: Int): Boolean = apiClient?.setVolume(value) ?: false
 
+
+    /** Play from outside the app (a speaker's or headset's button): when the session sits on another
+     * device the daemon has nothing to resume, so move it here and start playing; else resume. */
+    fun resumeOrTakeOver() {
+        val client = apiClient ?: return
+        if (!takeOver(client)) {
+            appendLog(LogEntry(LogLevel.INFO, "Play button: this device holds the session, resuming"))
+            client.resume()
+        }
+    }
+
+    /** A pause key reaches a silent device when the speaker's toggle thinks it is playing; if the
+     * session is elsewhere that press still means "play here". Does nothing otherwise. */
+    fun takeOverIfElsewhere() {
+        takeOver(apiClient ?: return)
+    }
+
+    /** Moves the session here when it is elsewhere; false when it isn't or Spotify refused. */
+    private fun takeOver(client: GoLibrespotApiClient): Boolean {
+        val self = takeOverTargetId(client.getConnectDevices(), connectionState.value) ?: return false
+        val moved = client.connectTransfer(self)
+        appendLog(LogEntry(LogLevel.INFO, "Play button: moving the session here ${if (moved) "worked" else "failed"}"))
+        return moved
+    }
     fun seek(positionMs: Long) = apiClient?.seek(positionMs)
 
     // Blocking like the rest of these -- call off the main thread.
