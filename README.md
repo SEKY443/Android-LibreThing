@@ -34,7 +34,7 @@ and its screen can be a player, a remote, a bedside clock or simply black.
 </tr>
 </table>
 
-## A setup that works well
+## A setup that works well (The way I'm usingn it)
 
 Two phones, two jobs: an old one that plays, and your everyday one that remotes.
 
