@@ -34,6 +34,24 @@ and its screen can be a player, a remote, a bedside clock or simply black.
 </tr>
 </table>
 
+## A setup that works well
+
+Two phones, two jobs: an old one that plays, and your everyday one that remotes.
+
+1. **The old phone is the player.** Leave it somewhere out of the way, plugged in, with the server
+   running, and pair it once with your Bluetooth speaker or headphones. You never need to touch it.
+2. **Take your speaker or headphones out, connect them and press Play.** If the music is on another
+   device, paused or not, it moves to the old phone and starts playing, with no tapping on either
+   phone.
+3. **Your everyday phone is the remote.** Dock it, with Librething as its screensaver and
+   **Screensaver-only mode** on. When the screensaver starts, it connects by itself, shows what is
+   playing (on the old phone or any other device) and lets you skip, pause and change the volume.
+   When the screensaver ends, it switches itself off again, so the rest of the time that phone
+   isn't a speaker in Spotify's device list and shows no notification.
+
+Both phones need to be signed in to the same Spotify account. The steps for each part are under
+[Everyday use](#everyday-use).
+
 ## Download & Install
 
 You **do not** need to build the app yourself. Pre-built APKs are available directly on GitHub:
@@ -52,9 +70,12 @@ You **do not** need to build the app yourself. Pre-built APKs are available dire
   enter on another device, or a cached token) and it'll show up in your Spotify Connect list from
   anywhere, not just when you're on the same Wi-Fi network as it.
 - **Runs in the background**, even with the screen off, so the device can sit in a corner like an
-  actual speaker. (which is exactly how I use my own setup)
+  actual speaker. (which is exactly how I use my own setup) An option keeps its notification out of
+  sight: no status bar icon, lock screen entry or media controls.
 - **Hardware button support** — media keys on a Bluetooth speaker or headset (play/pause/skip)
-  control playback directly, no need to touch the screen.
+  control playback directly, no need to touch the screen. When nothing is playing on this device
+  and the music is on another one, the speaker's Play (or Pause, if its toggle is out of step)
+  moves the session here and starts playing.
 - **Auto-restart** — if the background player crashes for any reason, it restarts itself
   automatically instead of just going silent.
 
@@ -79,12 +100,15 @@ You **do not** need to build the app yourself. Pre-built APKs are available dire
 
 - **Fake sleep** — turns the screen pure black while still playing, to protect OLED screens from
   burn-in and stop the display from being a distraction. Trigger it with one tap, or let it fade in
-  after a period of inactivity.
+  after a period of inactivity. It needs no permission.
 - **A clock you put together** (optional) — show a dim clock on that black screen. Drag its parts
   around a grid, pull the corner dot to stretch them, and keep separate layouts for portrait and
   landscape. Parts include hours, minutes, seconds, dates, weekday, battery, the current song, your
   next alarm and your own text, in any Google Fonts typeface.
 - **Android screensaver** — the app itself can be your screensaver, or just its clock.
+- **Screensaver-only mode** — the server stays off until the screensaver starts, then runs as a
+  controller only: it follows and controls what your other devices play, and stops when the
+  screensaver ends.
 - **OLED protection** (optional) — for when the dashboard just sits there for hours: nudge
   everything on screen by a few pixels once a minute, or dim the screen by blacking out
   alternating pixels in a checkerboard, so nothing stays lit in the exact same spot the whole time.
@@ -132,6 +156,9 @@ Settings are grouped into categories that open on tap.
 
 - **Play / pause / skip** — same controls you'd expect, right on the main screen.
 - **Volume** — drag the volume slider, or use your device's physical volume buttons.
+- **Speaker and headset keys** — Play, Pause and skip on a paired Bluetooth speaker or headset work
+  without touching the screen. If the music is on another device and nothing plays here, Play moves
+  it to this device and starts it; the buttons on the screen don't do this.
 - **Gestures** (if turned on in Settings) — double-tap to play/pause, swipe left/right to skip,
   swipe up/down for volume; works on the cover art, or anywhere on screen if the full-screen
   option is on.
@@ -152,6 +179,17 @@ Settings are grouped into categories that open on tap.
 - **Clock** — in **Settings → Clock**, switch it on for the black screen and tap
   **Customize clock** to arrange it. A font you pick there is downloaded from Google Fonts (so
   Google sees that request) and kept on the device.
+- **Screensaver-only mode** — turn it on in **Settings → App** and pick Librething as the
+  screensaver. The server then stays off the rest of the time. When the screensaver starts, it
+  starts the server as a controller only: it asks Spotify not to list the device as a speaker and
+  keeps its notification out of sight, and the screen follows what your other devices play. When
+  the screensaver ends, the server stops. If you start the server yourself, nothing changes: it
+  works as a speaker, and the screensaver leaves it running. The phone has to have signed in once
+  already.
+- **Notification** — **Settings → App → Keep the notification out of sight** moves the service
+  notification to a silent channel with no status bar icon, lock screen entry or media controls.
+  Android needs one notification while the server runs, so it stays in the silent part of the
+  notification shade.
 - **Screensaver** — pick LibreThing in Android's screensaver settings.
   **Settings → Gestures and screen** has a shortcut there, the choice between the whole app and only
   the clock, and a switch to stop offering it. Keep in mind:
