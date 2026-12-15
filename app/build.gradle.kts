@@ -16,8 +16,8 @@ android {
         applicationId = "io.github.seky443.librething"
         minSdk = 24
         targetSdk = 36
-        versionCode = 14
-        versionName = "1.5.2"
+        versionCode = 15
+        versionName = "1.5.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
