@@ -313,7 +313,6 @@
     <string name="action_play_here">Play on this device</string>
     <string name="toast_play_here_hint">Long-press the device name to play here</string>
     <string name="devices_command_failed">That device didn\'t accept the command</string>
-    <string name="devices_volume_label">Volume</string>
     <string name="content_desc_device_previous">Previous track on that device</string>
     <string name="content_desc_device_play_pause">Play or pause that device</string>
     <string name="content_desc_device_next">Next track on that device</string>

@@ -144,6 +144,8 @@ class ScreensaverService :
         lifecycleScope.launch {
             val repository = (application as GoLibrespotApplication).settingsRepository
             val screensaverOnly = repository.appPreferences.first().screensaverOnlyModeEnabled
+            // The dream may have ended while the setting loaded; nobody would stop a server started now.
+            if (lifecycleRegistry.currentState != Lifecycle.State.RESUMED) return@launch
             if (screensaverOnly && !SpotifyConnectServiceState.isServiceRunning.value) {
                 startedServer = try {
                     SpotifyConnectService.start(applicationContext, controllerOnly = true)

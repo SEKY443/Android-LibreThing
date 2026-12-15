@@ -529,6 +529,7 @@ class SpotifyConnectService : LifecycleService() {
         getSystemService(NotificationManager::class.java)?.createNotificationChannels(listOf(channel, quietChannel))
     }
 
+    @androidx.annotation.OptIn(UnstableApi::class)
     private fun buildNotification(state: ConnectionState, track: TrackInfo?): Notification {
         val contentText = when (state) {
             ConnectionState.Idle -> getString(R.string.status_idle)
