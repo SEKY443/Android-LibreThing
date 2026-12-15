@@ -1,5 +1,7 @@
 package io.github.seky443.librething.ui.settings
 
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -535,6 +537,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                         modifier = Modifier.padding(bottom = SettingsRowPadding),
                     )
                 }
+                ClearStoredLoginRow(viewModel)
                 SwitchRow(
                     title = stringResource(R.string.settings_optimistic_replies_title),
                     subtitle = stringResource(R.string.settings_optimistic_replies_subtitle),
@@ -1015,4 +1018,50 @@ private fun TimePickerDialog(initialMinutes: Int, onConfirm: (Int) -> Unit, onDi
             }
         },
     )
+}
+
+/** Removes the login the engine saved, so an expired one can be replaced by signing in again. */
+@Composable
+private fun ClearStoredLoginRow(viewModel: SettingsViewModel) {
+    val context = LocalContext.current
+    val hasStoredLogin by viewModel.hasStoredLogin.collectAsState()
+    val clearing by viewModel.clearingLogin.collectAsState()
+    var confirming by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { viewModel.refreshStoredLogin() }
+
+    Column(modifier = Modifier.padding(bottom = SettingsRowPadding)) {
+        Text(
+            stringResource(if (hasStoredLogin) R.string.settings_stored_login_present else R.string.settings_stored_login_absent),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(
+            onClick = { confirming = true },
+            enabled = hasStoredLogin && !clearing,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        ) {
+            Text(stringResource(if (clearing) R.string.settings_clear_login_running else R.string.settings_clear_login_button))
+        }
+    }
+
+    if (confirming) {
+        val done = stringResource(R.string.toast_login_cleared)
+        val failed = stringResource(R.string.toast_login_clear_failed)
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text(stringResource(R.string.settings_clear_login_button)) },
+            text = { Text(stringResource(R.string.dialog_clear_login_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirming = false
+                    viewModel.clearStoredLogin { ok ->
+                        Toast.makeText(context, if (ok) done else failed, Toast.LENGTH_LONG).show()
+                    }
+                }) { Text(stringResource(R.string.dialog_clear_login_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirming = false }) { Text(stringResource(android.R.string.cancel)) }
+            },
+        )
+    }
 }
